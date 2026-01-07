@@ -1,7 +1,158 @@
+import { z } from "zod";
+
+// List item types
+export type BlockType = 'list' | 'table' | 'task' | 'shopping' | 'directory' | 'knowledge';
+
+// Formatting rule schema
+export const formattingRuleSchema = z.object({
+  id: z.string(),
+  condition: z.string(),
+  style: z.object({
+    bold: z.boolean().optional(),
+    italic: z.boolean().optional(),
+    color: z.string().optional(),
+    backgroundColor: z.string().optional(),
+  }),
+});
+
+export type FormattingRule = z.infer<typeof formattingRuleSchema>;
+
+// Item metadata schema
+export const itemMetadataSchema = z.object({
+  completed: z.boolean().optional(),
+  dueDate: z.string().optional(),
+  quantity: z.number().optional(),
+  category: z.string().optional(),
+});
+
+export type ItemMetadata = z.infer<typeof itemMetadataSchema>;
+
+// List item schema
+export const itemSchema: z.ZodType<Item> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    content: z.string(),
+    level: z.number().min(0).max(4),
+    sublists: z.array(itemSchema),
+    metadata: itemMetadataSchema,
+    formattingOverrides: z.record(z.any()).optional(),
+  })
+);
+
+export interface Item {
+  id: string;
+  content: string;
+  level: number;
+  sublists: Item[];
+  metadata: ItemMetadata;
+  formattingOverrides?: Record<string, any>;
+}
+
+// Block/Tile schema
+export const blockSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  type: z.enum(['list', 'table', 'task', 'shopping', 'directory', 'knowledge']),
+  borderColor: z.string(),
+  items: z.array(itemSchema),
+  formattingRules: z.array(formattingRuleSchema),
+  accessCount: z.number(),
+  isOnDashboard: z.boolean(),
+  isMinimized: z.boolean(),
+  isPinned: z.boolean(),
+  listFormat: z.enum(['bullet', 'numbered', 'lettered', 'outline']).optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type Block = z.infer<typeof blockSchema>;
+
+// Master list schema
+export const masterListSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  categoryFilter: z.enum(['task', 'shopping', 'all', 'custom']),
+  sourceBlockIds: z.array(z.string()),
+  displayRules: z.record(z.any()),
+});
+
+export type MasterList = z.infer<typeof masterListSchema>;
+
+// App state schema
+export const appStateSchema = z.object({
+  blocks: z.array(blockSchema),
+  masterLists: z.array(masterListSchema),
+  dashboardBlockIds: z.array(z.string()),
+  columnLayout: z.enum(['1', '2', '3']),
+  columnMode: z.enum(['custom', 'hierarchical']),
+  selectedColumnBlocks: z.array(z.string().nullable()),
+  currentView: z.enum(['home', 'dashboard', 'search', 'settings']),
+  theme: z.enum(['light', 'dark']),
+});
+
+export type AppState = z.infer<typeof appStateSchema>;
+
+// Insert schemas for creating new items
+export const insertBlockSchema = blockSchema.omit({ id: true, createdAt: true, updatedAt: true, accessCount: true });
+export type InsertBlock = z.infer<typeof insertBlockSchema>;
+
+// InsertItem uses TypeScript's Omit since itemSchema is a lazy schema
+export type InsertItem = Omit<Item, 'id'>;
+
+// Default colors for blocks
+export const defaultBlockColors = [
+  '#3B82F6', // Blue
+  '#10B981', // Emerald
+  '#F59E0B', // Amber
+  '#EF4444', // Red
+  '#8B5CF6', // Violet
+  '#EC4899', // Pink
+  '#06B6D4', // Cyan
+  '#84CC16', // Lime
+  '#F97316', // Orange
+  '#6366F1', // Indigo
+];
+
+// Helper to generate unique IDs
+export function generateId(): string {
+  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+}
+
+// Helper to create a new block
+export function createBlock(title: string, type: BlockType = 'list', borderColor?: string): Block {
+  const colorIndex = Math.floor(Math.random() * defaultBlockColors.length);
+  return {
+    id: generateId(),
+    title,
+    type,
+    borderColor: borderColor || defaultBlockColors[colorIndex],
+    items: [],
+    formattingRules: [],
+    accessCount: 0,
+    isOnDashboard: false,
+    isMinimized: false,
+    isPinned: false,
+    listFormat: 'bullet',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+// Helper to create a new item
+export function createItem(content: string, level: number = 0): Item {
+  return {
+    id: generateId(),
+    content,
+    level,
+    sublists: [],
+    metadata: {},
+  };
+}
+
+// Users table (keeping for compatibility)
 import { sql } from "drizzle-orm";
 import { pgTable, text, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod";
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
