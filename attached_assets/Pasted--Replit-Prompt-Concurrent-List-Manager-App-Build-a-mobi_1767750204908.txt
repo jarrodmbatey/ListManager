@@ -1,0 +1,277 @@
+# Replit Prompt: Concurrent List Manager App
+
+Build a mobile-first web application for managing multiple hierarchical lists simultaneously. This is a list management system that solves the problem of needing to view multiple unrelated lists at the same time (e.g., house projects, moving tasks, kids’ needs, shopping lists) without anything falling through the cracks.
+
+## Tech Stack
+
+- React with TypeScript
+- Tailwind CSS for styling
+- IndexedDB or localStorage for data persistence
+- A gesture detection library (like react-use-gesture or @use-gesture/react)
+- react-beautiful-dnd or similar for drag-and-drop
+- A color picker component (react-color or similar)
+
+## Core Features to Build
+
+### 1. Block/Tile System
+
+- Create a grid layout that displays lists as visual “blocks” or “tiles”
+- Default view shows 6 blocks on mobile screen
+- Each block displays:
+  - Title
+  - Border with customizable color (user can pick any color)
+  - Visual indicator if sublists exist within
+  - Minimized/expanded state
+
+### 2. View Modes
+
+Implement these distinct view modes:
+
+**Home Screen**: Default view showing all blocks in a grid
+
+**Dashboard**: A curated subset of blocks the user has selected
+
+**Block Mode**: Grid view of titled blocks (default)
+
+**List Mode**: Traditional list view when inside a block
+
+**Overview Mode**: Zoomable/pannable view of the entire hierarchy (like a mind map)
+
+- Allow zoom in/out to see different levels of the hierarchy
+- Option to filter which sub-levels are visible
+
+### 3. Column Layout (Critical Feature)
+
+- Add toggle buttons for 1-column, 2-column, or 3-column layouts
+- Two modes for columns:
+  - **Custom mode**: User manually selects which list appears in each column
+  - **Hierarchical mode**: Automatically populate columns as Primary → Secondary → Tertiary based on list structure
+- Each column should be independently scrollable
+- This allows viewing multiple unrelated lists side-by-side simultaneously
+
+### 4. Touch Gestures & Interactions
+
+Implement these gesture controls:
+
+**Single tap**: Open/enter a list or edit an item
+
+**Double tap**: Toggle minimize/expand on a block
+
+**Long press (stationary)**: Open a context menu with these options:
+
+- Add to Dashboard
+- Transform (submenu: to Table, Task List, Shopping List, Table of Contents)
+- Expand list
+- Change border color
+- Delete
+- Duplicate
+- Move to…
+- Add to Master List
+
+**Long press + drag**:
+
+- When drag starts, close any open menu
+- **Drag up/down**: Scroll through the list
+- **Drag side-to-side**: Reorder the item within its current hierarchy level
+
+### 5. List Structure
+
+- Support hierarchical nesting up to 5 levels deep
+- Display visual indentation for each sub-level
+- Show breadcrumb navigation when inside nested lists
+- Implement “smart sorting” where most frequently accessed lists rise to the top (can be overridden with manual pinning)
+
+### 6. List Types
+
+Build these distinct list types:
+
+1. **Regular List**: Basic bulleted or numbered items
+1. **Table**: Rows and columns with editable cells
+1. **Task List**: Items with checkboxes, completion tracking, optional due dates
+1. **Shopping List**: Items with quantity fields, check-off with strikethrough, category grouping
+1. **Table of Contents (Directory)**: Each item is a clickable link that generates a corresponding blank block/list
+1. **Knowledge Summary**: Formatted text blocks for storing reference information
+
+### 7. Master Lists (Aggregation Feature)
+
+- Allow creation of “Master Lists” that aggregate items from multiple blocks based on category
+- Example: “Master Shopping List” pulls all shopping items from Kitchen Remodel, Bathroom Project, and Kids’ Needs
+- Master lists are dynamic views (not separate data)
+- Checking off an item in a master list updates it in the original location
+- User should be able to create master lists for:
+  - All To-Do items
+  - All Shopping items
+  - All Action items
+  - Custom categories
+
+### 8. Data Transformation
+
+When user transforms a list type, give them two options:
+
+- **Modify existing**: Transform the block in place
+- **Create new**: Keep original, create a transformed copy
+
+**Transformation options**:
+
+- List ↔ Table
+- List ↔ Task List
+- List ↔ Shopping List
+- List ↔ Table of Contents (generates linked blocks)
+
+All transformations should be reversible.
+
+### 9. Formatting & Customization
+
+**Per-block customization**:
+
+- Border color picker (any color)
+- Conditional formatting rules (e.g., “if text contains ‘urgent’ → make bold and red”)
+- Level-based formatting (e.g., “all level-2 items → blue text”)
+
+**List formatting options**:
+
+- Numbered (1, 2, 3…)
+- Lettered (A, B, C… or a, b, c…)
+- Outline format (1.1, 1.2, 1.2.1…)
+- Bulleted (default)
+
+### 10. Search Functionality
+
+- Global search across all lists
+- Search within specific block
+- Search within master lists
+- Highlight matching text in results
+
+### 11. Dashboard Management
+
+- Allow users to add/remove blocks from dashboard via long-press menu
+- Reorder dashboard items
+- Dashboard persists between sessions
+
+## Data Structure
+
+```typescript
+interface Block {
+  id: string;
+  title: string;
+  type: 'list' | 'table' | 'task' | 'shopping' | 'directory' | 'knowledge';
+  borderColor: string;
+  items: Item[];
+  formattingRules: FormattingRule[];
+  accessCount: number; // for smart sorting
+  isOnDashboard: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+interface Item {
+  id: string;
+  content: string;
+  level: number; // 0-4 for max 5 levels
+  sublists: Item[]; // nested items
+  metadata: {
+    completed?: boolean;
+    dueDate?: Date;
+    quantity?: number;
+    category?: string;
+  };
+  formattingOverrides?: object;
+}
+
+interface MasterList {
+  id: string;
+  title: string;
+  categoryFilter: string; // 'task', 'shopping', etc.
+  sourceBlockIds: string[]; // which blocks to aggregate from
+  displayRules: object;
+}
+
+interface FormattingRule {
+  condition: string; // e.g., "contains 'urgent'"
+  style: object; // { bold: true, color: 'red' }
+}
+```
+
+## UI/UX Requirements
+
+### Mobile-First Design
+
+- Optimized for phone screens first
+- Touch targets minimum 44px
+- Responsive for tablet/desktop
+
+### Color Scheme
+
+- Clean, minimal interface
+- User-customizable block borders
+- High contrast for readability
+- Clear visual hierarchy
+
+### Navigation
+
+- Bottom navigation bar with: Home, Dashboard, Search, Settings
+- Back button/breadcrumbs when inside nested lists
+- Column toggle prominently placed
+
+### Performance
+
+- Smooth 60fps scrolling
+- Instant response to taps
+- Lazy loading for large lists
+- Efficient re-renders (only update changed blocks)
+
+## User Flows to Implement
+
+### Flow 1: Create and view multiple lists simultaneously
+
+1. User taps “+” to create new block
+1. Names it “Kitchen Remodel Materials”
+1. Adds items with sublists for “Tile”, “Cabinets”, “Appliances”
+1. Repeats for “Moving Checklist” and “Kids’ School Supplies”
+1. Taps “3-column” view button
+1. Selects which list appears in each column
+1. Can now scroll and edit all three lists side-by-side
+
+### Flow 2: Transform list and use master list
+
+1. User has shopping items in multiple project lists
+1. Long-presses “Kitchen Remodel” block
+1. Selects “Transform → Shopping List”
+1. Chooses “Modify existing”
+1. Repeats for other blocks
+1. Creates new “Master Shopping List”
+1. All shopping items aggregate into one view
+1. Checks items off at store
+1. Items update in original lists
+
+### Flow 3: Organize with colors and dashboard
+
+1. User long-presses “Tile Installation Guide” block
+1. Selects “Change border color” → picks green
+1. Long-presses again, selects “Add to Dashboard”
+1. Navigates to Dashboard view
+1. Sees curated collection of important lists
+
+## Initial MVP Priorities
+
+Focus on building these in order:
+
+1. Basic block creation and display (grid view)
+1. Single-column list editing with 5-level nesting
+1. Multi-column view (1/2/3 columns)
+1. Long-press menu system
+1. Basic transformations (at least List → Task List)
+1. Search functionality
+1. Border color customization
+1. Dashboard view
+
+You can build the more advanced features (Master Lists, Overview mode, conditional formatting) in subsequent iterations.
+
+## Notes
+
+- Use localStorage for MVP (no backend needed)
+- All data persists between sessions
+- Focus on mobile gestures feeling native and responsive
+- Prioritize preventing data loss during transformations
+
+Build this as a single-page application with a clean, intuitive interface. The key insight is enabling simultaneous visibility across multiple lists to prevent important tasks from being forgotten.​​​​​​​​​​​​​​​​
