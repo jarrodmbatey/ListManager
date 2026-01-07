@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // List item types
-export type BlockType = 'list' | 'table' | 'task' | 'shopping' | 'directory' | 'knowledge';
+export type BlockType = 'list' | 'table' | 'task' | 'shopping' | 'directory' | 'knowledge' | 'timeline';
 
 // Formatting rule schema
 export const formattingRuleSchema = z.object({
@@ -52,7 +52,7 @@ export interface Item {
 export const blockSchema = z.object({
   id: z.string(),
   title: z.string(),
-  type: z.enum(['list', 'table', 'task', 'shopping', 'directory', 'knowledge']),
+  type: z.enum(['list', 'table', 'task', 'shopping', 'directory', 'knowledge', 'timeline']),
   borderColor: z.string(),
   items: z.array(itemSchema),
   formattingRules: z.array(formattingRuleSchema),
@@ -66,6 +66,24 @@ export const blockSchema = z.object({
 });
 
 export type Block = z.infer<typeof blockSchema>;
+
+// Column block instance - represents a block placed in a column with its height
+export const columnBlockInstanceSchema = z.object({
+  id: z.string(),
+  blockId: z.string(),
+  height: z.number().min(100).max(2000).optional(), // height in pixels, undefined means auto
+});
+
+export type ColumnBlockInstance = z.infer<typeof columnBlockInstanceSchema>;
+
+// Column schema - represents a named column that can contain multiple block instances
+export const columnSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  blockInstances: z.array(columnBlockInstanceSchema),
+});
+
+export type Column = z.infer<typeof columnSchema>;
 
 // Master list schema
 export const masterListSchema = z.object({
@@ -83,9 +101,13 @@ export const appStateSchema = z.object({
   blocks: z.array(blockSchema),
   masterLists: z.array(masterListSchema),
   dashboardBlockIds: z.array(z.string()),
+  // Legacy column layout (kept for backward compatibility)
   columnLayout: z.enum(['1', '2', '3']),
   columnMode: z.enum(['custom', 'hierarchical']),
   selectedColumnBlocks: z.array(z.string().nullable()),
+  // New column system
+  columns: z.array(columnSchema),
+  columnCount: z.number().min(1).max(10),
   currentView: z.enum(['home', 'dashboard', 'search', 'settings']),
   theme: z.enum(['light', 'dark']),
 });
@@ -146,6 +168,24 @@ export function createItem(content: string, level: number = 0): Item {
     level,
     sublists: [],
     metadata: {},
+  };
+}
+
+// Helper to create a new column
+export function createColumn(name: string = ''): Column {
+  return {
+    id: generateId(),
+    name,
+    blockInstances: [],
+  };
+}
+
+// Helper to create a column block instance
+export function createColumnBlockInstance(blockId: string, height?: number): ColumnBlockInstance {
+  return {
+    id: generateId(),
+    blockId,
+    height,
   };
 }
 

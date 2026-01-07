@@ -35,6 +35,14 @@ export default function Home() {
     setColumnBlock,
     setCurrentView,
     toggleTheme,
+    setColumnCount,
+    addNewColumn,
+    removeColumn,
+    updateColumnName,
+    addBlockToColumn,
+    removeBlockFromColumn,
+    updateBlockInstanceHeight,
+    reorderBlockInstances,
   } = useAppState();
 
   const { toast } = useToast();
@@ -48,6 +56,7 @@ export default function Home() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmClearData, setConfirmClearData] = useState(false);
   const [isMultiColumnMode, setIsMultiColumnMode] = useState(false);
+  const [fullscreenBlockId, setFullscreenBlockId] = useState<string | null>(null);
 
   // Sorted blocks
   const sortedBlocks = useMemo(() => getSortedBlocks(state.blocks), [state.blocks]);
@@ -218,12 +227,13 @@ export default function Home() {
     }
 
     // Multi-column mode
-    if (isMultiColumnMode && parseInt(state.columnLayout) > 1) {
+    if (isMultiColumnMode && state.columnCount > 1) {
       return (
         <>
           <Header
             currentView={state.currentView}
             columnLayout={state.columnLayout}
+            columnCount={state.columnCount}
             theme={state.theme}
             onLayoutChange={(layout) => {
               setColumnLayout(layout);
@@ -231,7 +241,14 @@ export default function Home() {
                 setIsMultiColumnMode(false);
               }
             }}
+            onColumnCountChange={(count) => {
+              setColumnCount(count);
+              if (count <= 1) {
+                setIsMultiColumnMode(false);
+              }
+            }}
             onToggleTheme={toggleTheme}
+            isMultiColumnMode={true}
           />
           <button
             onClick={() => setIsMultiColumnMode(false)}
@@ -242,14 +259,23 @@ export default function Home() {
           </button>
           <MultiColumnView
             blocks={state.blocks}
-            columnLayout={state.columnLayout}
-            selectedColumnBlocks={state.selectedColumnBlocks}
-            onSetColumnBlock={setColumnBlock}
+            columns={state.columns}
+            columnCount={state.columnCount}
+            onAddBlockToColumn={addBlockToColumn}
+            onRemoveBlockFromColumn={removeBlockFromColumn}
+            onUpdateColumnName={updateColumnName}
+            onUpdateBlockInstanceHeight={updateBlockInstanceHeight}
             onAddItem={addItem}
             onUpdateItem={updateItem}
             onDeleteItem={deleteItem}
             onReorderItems={reorderItems}
             onUpdateBlock={updateBlock}
+            onSingleTap={(blockId) => {
+              // Focus handled internally in the component
+            }}
+            onDoubleTap={(blockId) => {
+              setFullscreenBlockId(blockId);
+            }}
           />
         </>
       );
@@ -262,10 +288,12 @@ export default function Home() {
             <Header
               currentView={state.currentView}
               columnLayout={state.columnLayout}
+              columnCount={state.columnCount}
               theme={state.theme}
               onLayoutChange={(layout) => {
                 setColumnLayout(layout);
                 if (parseInt(layout) > 1 && state.blocks.length > 0) {
+                  setColumnCount(parseInt(layout));
                   setIsMultiColumnMode(true);
                 }
               }}
@@ -290,6 +318,7 @@ export default function Home() {
             <Header
               currentView={state.currentView}
               columnLayout={state.columnLayout}
+              columnCount={state.columnCount}
               theme={state.theme}
               onLayoutChange={setColumnLayout}
               onToggleTheme={toggleTheme}
@@ -321,6 +350,7 @@ export default function Home() {
             <Header
               currentView={state.currentView}
               columnLayout={state.columnLayout}
+              columnCount={state.columnCount}
               theme={state.theme}
               onLayoutChange={setColumnLayout}
               onToggleTheme={toggleTheme}
@@ -410,6 +440,25 @@ export default function Home() {
           onCancel={() => setConfirmClearData(false)}
         />
       )}
+
+      {/* Fullscreen Block Overlay (triggered by double-tap) */}
+      {fullscreenBlockId && (() => {
+        const fullscreenBlock = state.blocks.find((b) => b.id === fullscreenBlockId);
+        if (!fullscreenBlock) return null;
+        return (
+          <div className="fixed inset-0 z-50 bg-background">
+            <ListView
+              block={fullscreenBlock}
+              onBack={() => setFullscreenBlockId(null)}
+              onAddItem={addItem}
+              onUpdateItem={updateItem}
+              onDeleteItem={deleteItem}
+              onReorderItems={reorderItems}
+              onUpdateBlock={updateBlock}
+            />
+          </div>
+        );
+      })()}
     </div>
   );
 }

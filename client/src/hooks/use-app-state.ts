@@ -14,6 +14,15 @@ import {
   setCurrentView,
   setTheme,
   incrementAccessCount,
+  // New column system
+  setColumnCount,
+  addColumn,
+  removeColumn,
+  updateColumnName,
+  addBlockToColumn,
+  removeBlockFromColumn,
+  updateBlockInstanceHeight,
+  reorderBlockInstances,
 } from "@/lib/storage";
 
 export function useAppState() {
@@ -146,13 +155,46 @@ export function useAppState() {
     setState((s) => removeFromDashboard(s, blockId));
   }, []);
 
-  // Column operations
+  // Legacy column operations
   const handleSetColumnLayout = useCallback((layout: '1' | '2' | '3') => {
     setState((s) => setColumnLayout(s, layout));
   }, []);
 
   const handleSetColumnBlock = useCallback((columnIndex: number, blockId: string | null) => {
     setState((s) => setColumnBlock(s, columnIndex, blockId));
+  }, []);
+
+  // New column system operations
+  const handleSetColumnCount = useCallback((count: number) => {
+    setState((s) => setColumnCount(s, count));
+  }, []);
+
+  const handleAddColumn = useCallback((name?: string) => {
+    setState((s) => addColumn(s, name));
+  }, []);
+
+  const handleRemoveColumn = useCallback((columnId: string) => {
+    setState((s) => removeColumn(s, columnId));
+  }, []);
+
+  const handleUpdateColumnName = useCallback((columnId: string, name: string) => {
+    setState((s) => updateColumnName(s, columnId, name));
+  }, []);
+
+  const handleAddBlockToColumn = useCallback((columnId: string, blockId: string, height?: number) => {
+    setState((s) => addBlockToColumn(s, columnId, blockId, height));
+  }, []);
+
+  const handleRemoveBlockFromColumn = useCallback((columnId: string, instanceId: string) => {
+    setState((s) => removeBlockFromColumn(s, columnId, instanceId));
+  }, []);
+
+  const handleUpdateBlockInstanceHeight = useCallback((columnId: string, instanceId: string, height: number) => {
+    setState((s) => updateBlockInstanceHeight(s, columnId, instanceId, height));
+  }, []);
+
+  const handleReorderBlockInstances = useCallback((columnId: string, sourceIndex: number, destIndex: number) => {
+    setState((s) => reorderBlockInstances(s, columnId, sourceIndex, destIndex));
   }, []);
 
   // View operations
@@ -207,9 +249,18 @@ export function useAppState() {
     // Dashboard operations
     addToDashboard: handleAddToDashboard,
     removeFromDashboard: handleRemoveFromDashboard,
-    // Column operations
+    // Legacy column operations
     setColumnLayout: handleSetColumnLayout,
     setColumnBlock: handleSetColumnBlock,
+    // New column system operations
+    setColumnCount: handleSetColumnCount,
+    addNewColumn: handleAddColumn,
+    removeColumn: handleRemoveColumn,
+    updateColumnName: handleUpdateColumnName,
+    addBlockToColumn: handleAddBlockToColumn,
+    removeBlockFromColumn: handleRemoveBlockFromColumn,
+    updateBlockInstanceHeight: handleUpdateBlockInstanceHeight,
+    reorderBlockInstances: handleReorderBlockInstances,
     // View operations
     setCurrentView: handleSetCurrentView,
     setTheme: handleSetTheme,
