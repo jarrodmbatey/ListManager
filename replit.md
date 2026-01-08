@@ -54,10 +54,15 @@ Preferred communication style: Simple, everyday language.
 - In-memory storage (`MemStorage` class) on server for user data
 
 **Schema Design** (in `shared/schema.ts`):
-- `Block`: Top-level list container with title, type, color, items, and metadata
-- `Item`: Nested list items with content, level (0-4), sublists, and metadata
-- `AppState`: Global application state including blocks, dashboard pins, layout preferences
-- Block types: list, table, task, shopping, directory, knowledge
+- `Block`: Top-level list container with title, type, color, items, tableConfig, and metadata
+- `Item`: Nested list items with content, level (0-4), sublists, and metadata (including inventory/hyperlinks fields)
+- `AppState`: Global application state including blocks, columns (up to 10), dashboard pins, layout preferences
+- Block types: list, table, task, shopping, directory, knowledge, timeline, inventory, hyperlinks
+- `Column`: Named column containers that can hold multiple block instances with individual heights
+
+**Special Block Types**:
+- **Inventory**: Table-based with auto-generated inventory numbers (INV-000001 format), QR code generation using `qrcode` library, and print functionality for QR codes
+- **Hyperlinks**: Table-based with URL input column and AI summary placeholder (pending AI integration)
 
 **Database Ready**: Drizzle ORM configured with PostgreSQL dialect. Schema file exists but current implementation uses localStorage. Database can be provisioned when needed.
 
