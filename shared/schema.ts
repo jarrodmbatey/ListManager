@@ -214,15 +214,17 @@ export function createColumnBlockInstance(blockId: string, height?: number): Col
   };
 }
 
-// Users table (keeping for compatibility)
+// Database tables
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, boolean, integer, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
+// Users table
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
@@ -232,3 +234,75 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// API Tokens table for GPT Action authentication
+export const apiTokens = pgTable("api_tokens", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("api_tokens_user_id_idx").on(table.userId),
+]);
+
+export const insertApiTokenSchema = createInsertSchema(apiTokens).pick({
+  userId: true,
+  name: true,
+  tokenHash: true,
+});
+
+export type InsertApiToken = z.infer<typeof insertApiTokenSchema>;
+export type ApiToken = typeof apiTokens.$inferSelect;
+
+// Calendar Events table
+export const calendarEvents = pgTable("calendar_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  start: timestamp("start", { withTimezone: true }).notNull(),
+  end: timestamp("end_time", { withTimezone: true }),
+  timezone: text("timezone").default("America/New_York").notNull(),
+  notes: text("notes"),
+  location: text("location"),
+  allDay: boolean("all_day").default(false),
+  idempotencyKey: text("idempotency_key"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => [
+  index("calendar_events_user_id_idx").on(table.userId),
+  index("calendar_events_start_idx").on(table.start),
+  index("calendar_events_idempotency_idx").on(table.userId, table.idempotencyKey),
+]);
+
+export const insertCalendarEventSchema = createInsertSchema(calendarEvents).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateCalendarEventSchema = insertCalendarEventSchema.partial().omit({
+  userId: true,
+  idempotencyKey: true,
+});
+
+export type InsertCalendarEvent = z.infer<typeof insertCalendarEventSchema>;
+export type UpdateCalendarEvent = z.infer<typeof updateCalendarEventSchema>;
+export type CalendarEvent = typeof calendarEvents.$inferSelect;
+
+// API request/response schemas for validation
+export const createEventRequestSchema = z.object({
+  title: z.string().min(1, "Title is required"),
+  start: z.string().datetime({ message: "Start must be ISO-8601 datetime" }),
+  end: z.string().datetime({ message: "End must be ISO-8601 datetime" }).optional(),
+  timezone: z.string().default("America/New_York"),
+  notes: z.string().optional(),
+  location: z.string().optional(),
+  allDay: z.boolean().optional(),
+});
+
+export const updateEventRequestSchema = createEventRequestSchema.partial();
+
+export type CreateEventRequest = z.infer<typeof createEventRequestSchema>;
+export type UpdateEventRequest = z.infer<typeof updateEventRequestSchema>;
