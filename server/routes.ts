@@ -55,8 +55,22 @@ export async function registerRoutes(
         return res.status(401).json({ error: "Invalid credentials" });
       }
       
+      await new Promise<void>((resolve, reject) => {
+        req.session.regenerate((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+      
       req.session.userId = user.id;
       req.session.username = user.username;
+      
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
       
       res.json({ user: { id: user.id, username: user.username } });
     } catch (error) {
