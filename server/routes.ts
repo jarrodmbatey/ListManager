@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { authenticateApiToken, hashPassword, comparePasswords, generateApiToken, hashApiToken } from "./auth";
+import { authenticateApiToken, requireSessionAuth, hashPassword, comparePasswords, generateApiToken, hashApiToken } from "./auth";
 import { createEventRequestSchema, updateEventRequestSchema } from "@shared/schema";
 import { z } from "zod";
 
@@ -11,7 +11,264 @@ export async function registerRoutes(
 ): Promise<Server> {
   
   // ============================================
-  // User Registration & Login
+  // Session-based UI Authentication
+  // ============================================
+  
+  app.post("/api/ui/auth/register", async (req: Request, res: Response) => {
+    try {
+      const { username, password } = req.body;
+      
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
+      }
+      
+      const existingUser = await storage.getUserByUsername(username);
+      if (existingUser) {
+        return res.status(400).json({ error: "Username already exists" });
+      }
+      
+      const hashedPassword = await hashPassword(password);
+      const user = await storage.createUser({ username, password: hashedPassword });
+      
+      res.status(201).json({ id: user.id, username: user.username });
+    } catch (error) {
+      console.error("Registration error:", error);
+      res.status(500).json({ error: "Registration failed" });
+    }
+  });
+
+  app.post("/api/ui/auth/login", async (req: Request, res: Response) => {
+    try {
+      const { username, password } = req.body;
+      
+      if (!username || !password) {
+        return res.status(400).json({ error: "Username and password are required" });
+      }
+      
+      const user = await storage.getUserByUsername(username);
+      if (!user) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+      
+      const validPassword = await comparePasswords(password, user.password);
+      if (!validPassword) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+      
+      req.session.userId = user.id;
+      req.session.username = user.username;
+      
+      res.json({ user: { id: user.id, username: user.username } });
+    } catch (error) {
+      console.error("Login error:", error);
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  app.post("/api/ui/auth/logout", (req: Request, res: Response) => {
+    req.session.destroy((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Logout failed" });
+      }
+      res.json({ success: true });
+    });
+  });
+
+  app.get("/api/ui/auth/me", async (req: Request, res: Response) => {
+    if (!req.session.userId) {
+      return res.json({ user: null });
+    }
+    
+    try {
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        req.session.destroy(() => {});
+        return res.json({ user: null });
+      }
+      res.json({ user: { id: user.id, username: user.username } });
+    } catch (error) {
+      res.json({ user: null });
+    }
+  });
+
+  // ============================================
+  // UI Calendar Events (Session-authenticated)
+  // ============================================
+  
+  app.get("/api/ui/events", requireSessionAuth, async (req: Request, res: Response) => {
+    try {
+      const { start, end, limit } = req.query;
+      
+      const startDate = start ? new Date(start as string) : undefined;
+      const endDate = end ? new Date(end as string) : undefined;
+      const limitNum = limit ? parseInt(limit as string, 10) : 100;
+      
+      if (startDate && isNaN(startDate.getTime())) {
+        return res.status(400).json({ error: "Invalid start date format" });
+      }
+      if (endDate && isNaN(endDate.getTime())) {
+        return res.status(400).json({ error: "Invalid end date format" });
+      }
+      
+      const events = await storage.getCalendarEventsByUserId(req.user!.id, startDate, endDate, limitNum);
+      
+      res.json(events.map(formatEventResponse));
+    } catch (error) {
+      console.error("Event listing error:", error);
+      res.status(500).json({ error: "Failed to list events" });
+    }
+  });
+
+  app.post("/api/ui/events", requireSessionAuth, async (req: Request, res: Response) => {
+    try {
+      const parsed = createEventRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
+      }
+      
+      const { title, start, end, timezone, notes, location, allDay } = parsed.data;
+      
+      if (end) {
+        const startDate = new Date(start);
+        const endDate = new Date(end);
+        if (endDate <= startDate) {
+          return res.status(400).json({ error: "End time must be after start time" });
+        }
+      }
+      
+      const event = await storage.createCalendarEvent({
+        userId: req.user!.id,
+        title,
+        start: new Date(start),
+        end: end ? new Date(end) : null,
+        timezone: timezone || "America/New_York",
+        notes: notes || null,
+        location: location || null,
+        allDay: allDay || false,
+        idempotencyKey: null,
+      });
+      
+      res.status(201).json(formatEventResponse(event));
+    } catch (error) {
+      console.error("Event creation error:", error);
+      res.status(500).json({ error: "Failed to create event" });
+    }
+  });
+
+  app.patch("/api/ui/events/:id", requireSessionAuth, async (req: Request, res: Response) => {
+    try {
+      const parsed = updateEventRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
+      }
+      
+      const existingEvent = await storage.getCalendarEventById(req.params.id, req.user!.id);
+      if (!existingEvent) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+      
+      const updateData = {
+        ...parsed.data,
+        start: parsed.data.start ? new Date(parsed.data.start) : undefined,
+        end: parsed.data.end ? new Date(parsed.data.end) : parsed.data.end === null ? null : undefined,
+        notes: parsed.data.notes !== undefined ? parsed.data.notes : undefined,
+        location: parsed.data.location !== undefined ? parsed.data.location : undefined,
+      };
+      
+      const event = await storage.updateCalendarEvent(req.params.id, req.user!.id, updateData);
+      
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+      
+      res.json(formatEventResponse(event));
+    } catch (error) {
+      console.error("Event update error:", error);
+      res.status(500).json({ error: "Failed to update event" });
+    }
+  });
+
+  app.delete("/api/ui/events/:id", requireSessionAuth, async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteCalendarEvent(req.params.id, req.user!.id);
+      
+      if (!deleted) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+      
+      res.status(204).send();
+    } catch (error) {
+      console.error("Event deletion error:", error);
+      res.status(500).json({ error: "Failed to delete event" });
+    }
+  });
+
+  // ============================================
+  // UI API Token Management (Session-authenticated)
+  // ============================================
+  
+  app.get("/api/ui/tokens", requireSessionAuth, async (req: Request, res: Response) => {
+    try {
+      const tokens = await storage.getApiTokensByUserId(req.user!.id);
+      
+      res.json(tokens.map(t => ({
+        id: t.id,
+        name: t.name,
+        lastUsedAt: t.lastUsedAt,
+        createdAt: t.createdAt,
+      })));
+    } catch (error) {
+      console.error("Token listing error:", error);
+      res.status(500).json({ error: "Failed to list tokens" });
+    }
+  });
+
+  app.post("/api/ui/tokens", requireSessionAuth, async (req: Request, res: Response) => {
+    try {
+      const { name } = req.body;
+      
+      if (!name) {
+        return res.status(400).json({ error: "Token name is required" });
+      }
+      
+      const token = generateApiToken();
+      const tokenHash = hashApiToken(token);
+      
+      const apiToken = await storage.createApiToken({
+        userId: req.user!.id,
+        name,
+        tokenHash,
+      });
+      
+      res.status(201).json({ 
+        id: apiToken.id, 
+        name: apiToken.name, 
+        token,
+        createdAt: apiToken.createdAt 
+      });
+    } catch (error) {
+      console.error("Token creation error:", error);
+      res.status(500).json({ error: "Failed to create token" });
+    }
+  });
+
+  app.delete("/api/ui/tokens/:id", requireSessionAuth, async (req: Request, res: Response) => {
+    try {
+      const deleted = await storage.deleteApiToken(req.params.id, req.user!.id);
+      
+      if (!deleted) {
+        return res.status(404).json({ error: "Token not found" });
+      }
+      
+      res.status(204).send();
+    } catch (error) {
+      console.error("Token deletion error:", error);
+      res.status(500).json({ error: "Failed to delete token" });
+    }
+  });
+
+  // ============================================
+  // Legacy User Registration & Login (for API token auth flow)
   // ============================================
   
   app.post("/api/auth/register", async (req: Request, res: Response) => {
@@ -256,7 +513,15 @@ export async function registerRoutes(
         }
       }
       
-      const event = await storage.updateCalendarEvent(req.params.id, req.user!.id, parsed.data);
+      const updateData = {
+        ...parsed.data,
+        start: parsed.data.start ? new Date(parsed.data.start) : undefined,
+        end: parsed.data.end ? new Date(parsed.data.end) : parsed.data.end === null ? null : undefined,
+        notes: parsed.data.notes !== undefined ? parsed.data.notes : undefined,
+        location: parsed.data.location !== undefined ? parsed.data.location : undefined,
+      };
+      
+      const event = await storage.updateCalendarEvent(req.params.id, req.user!.id, updateData);
       
       if (!event) {
         return res.status(404).json({ error: "Event not found" });

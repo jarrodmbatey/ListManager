@@ -1,0 +1,82 @@
+# ROLE
+You are a senior full-stack engineer fixing authentication and feature-gating logic in an existing app.
+
+# CORE REQUIREMENT (NON-NEGOTIABLE)
+The Calendar is a **native app feature**.
+It must be accessible to any authenticated app user **without requiring API access or API tokens**.
+
+API access is ONLY for external tools (e.g. ChatGPT Actions).
+UI access and API access must be completely decoupled.
+
+# CONTEXT
+- This is an existing note-taking app running on Replit.
+- The Calendar UI currently prompts users to sign in again or implies API access is required.
+- This is incorrect behavior.
+- Users are already authenticated in the app when they reach the calendar.
+
+# REQUIRED BEHAVIOR
+## Calendar UI
+- Calendar page (`/calendar`) is available to any signed-in app user.
+- The calendar must NOT:
+  - check for API tokens
+  - check for API permissions
+  - require API setup
+- The calendar uses the same auth/session logic as other core app features (e.g. notes).
+
+## Authentication Rules
+### UI
+- Requires normal app authentication only.
+- Uses session/cookie/auth provider already implemented.
+- Must wait for auth hydration before enforcing access (handle loading state).
+
+### API (for ChatGPT & other tools)
+- Uses Bearer token authentication.
+- API tokens are NEVER required for UI usage.
+- API tokens are NEVER checked inside UI components.
+
+These two systems MUST NOT be coupled.
+
+# EVENT OWNERSHIP MODEL
+- Events belong to a user account in the app.
+- Events can be created in two ways:
+  1. Via the Calendar UI (logged-in user)
+  2. Via API calls (external tools like ChatGPT Actions)
+- Both paths write to the same Events data store.
+- `userId` is derived from:
+  - session (UI)
+  - token (API)
+- `userId` is never provided by the client.
+
+# CALENDAR UI LOGIC (IMPORTANT)
+- If auth state is loading → show loading UI
+- If user is authenticated → show calendar
+- If user is not authenticated → show sign-in
+- Never gate calendar visibility based on API capability
+
+# API LOGIC
+- API endpoints remain protected by Bearer tokens.
+- API tokens allow:
+  - create event
+  - update event
+  - delete event
+  - list events
+- API tokens are scoped per user.
+
+# COPY / UX FIX
+Remove any language in the calendar UI that implies API access is required.
+
+❌ “Sign in to access your calendar and create events that can be managed via the API.”
+✅ “Sign in to access your calendar.”
+
+# IMPLEMENTATION TASKS
+1. Remove API token checks from Calendar UI components.
+2. Ensure calendar route uses the same auth provider as the rest of the app.
+3. Add proper auth loading handling before rendering calendar.
+4. Confirm events created via API appear in the UI calendar.
+5. Confirm events created via UI are visible via API.
+6. Do NOT break existing notes functionality.
+
+# OUTPUT
+- Explain what was changed and why.
+- List any files modified.
+- Confirm UI and API access paths are now fully decoupled.

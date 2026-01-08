@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,8 +29,11 @@ import {
   LogIn,
   LogOut,
   User,
+  Loader2,
+  Home,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
 
 interface CalendarEvent {
   id: string;
@@ -53,6 +56,11 @@ interface ApiToken {
   createdAt: string;
 }
 
+interface AuthUser {
+  id: string;
+  username: string;
+}
+
 type ViewMode = "month" | "agenda";
 
 export default function CalendarPage() {
@@ -65,16 +73,14 @@ export default function CalendarPage() {
   const [isEventDialogOpen, setIsEventDialogOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   
-  const [authToken, setAuthToken] = useState<string | null>(() => localStorage.getItem("authToken"));
-  const [currentUser, setCurrentUser] = useState<{ id: string; username: string } | null>(() => {
-    const saved = localStorage.getItem("currentUser");
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [authLoading, setAuthLoading] = useState(true);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false);
   const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [authUsername, setAuthUsername] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [authSubmitting, setAuthSubmitting] = useState(false);
   
   const [isTokenDialogOpen, setIsTokenDialogOpen] = useState(false);
   const [tokens, setTokens] = useState<ApiToken[]>([]);
@@ -91,8 +97,24 @@ export default function CalendarPage() {
     allDay: false,
   });
 
-  const fetchEvents = async () => {
-    if (!authToken) return;
+  const checkAuth = useCallback(async () => {
+    try {
+      const response = await fetch("/api/ui/auth/me", { credentials: "include" });
+      const data = await response.json();
+      setCurrentUser(data.user);
+    } catch (error) {
+      setCurrentUser(null);
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
+
+  const fetchEvents = useCallback(async () => {
+    if (!currentUser) return;
     
     setLoading(true);
     try {
@@ -102,30 +124,26 @@ export default function CalendarPage() {
       const endDate = new Date(year, month + 2, 0);
       
       const response = await fetch(
-        `/api/events?start=${startDate.toISOString()}&end=${endDate.toISOString()}`,
-        { headers: { Authorization: `Bearer ${authToken}` } }
+        `/api/ui/events?start=${startDate.toISOString()}&end=${endDate.toISOString()}`,
+        { credentials: "include" }
       );
       
       if (response.ok) {
         const data = await response.json();
         setEvents(data);
       } else if (response.status === 401) {
-        handleLogout();
+        setCurrentUser(null);
       }
     } catch (error) {
       console.error("Failed to fetch events:", error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentUser, currentDate]);
 
   const fetchTokens = async () => {
-    if (!authToken) return;
-    
     try {
-      const response = await fetch("/api/tokens", {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
+      const response = await fetch("/api/ui/tokens", { credentials: "include" });
       
       if (response.ok) {
         const data = await response.json();
@@ -137,18 +155,20 @@ export default function CalendarPage() {
   };
 
   useEffect(() => {
-    if (authToken) {
+    if (currentUser) {
       fetchEvents();
     }
-  }, [authToken, currentDate]);
+  }, [currentUser, fetchEvents]);
 
   const handleAuth = async () => {
-    const endpoint = isRegisterMode ? "/api/auth/register" : "/api/auth/login";
+    const endpoint = isRegisterMode ? "/api/ui/auth/register" : "/api/ui/auth/login";
     
+    setAuthSubmitting(true);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ username: authUsername, password: authPassword }),
       });
       
@@ -156,46 +176,47 @@ export default function CalendarPage() {
       
       if (response.ok) {
         if (isRegisterMode) {
-          toast({ title: "Account created", description: "Please log in with your credentials" });
+          toast({ title: "Account created", description: "Please sign in with your credentials" });
           setIsRegisterMode(false);
         } else {
-          setAuthToken(data.token);
           setCurrentUser(data.user);
-          localStorage.setItem("authToken", data.token);
-          localStorage.setItem("currentUser", JSON.stringify(data.user));
           setIsAuthDialogOpen(false);
-          toast({ title: "Logged in successfully" });
+          toast({ title: "Signed in successfully" });
         }
       } else {
         toast({ title: "Error", description: data.error, variant: "destructive" });
       }
     } catch (error) {
       toast({ title: "Error", description: "Authentication failed", variant: "destructive" });
+    } finally {
+      setAuthSubmitting(false);
+      setAuthUsername("");
+      setAuthPassword("");
     }
-    
-    setAuthUsername("");
-    setAuthPassword("");
   };
 
-  const handleLogout = () => {
-    setAuthToken(null);
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/ui/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch (error) {
+      console.error("Logout error:", error);
+    }
     setCurrentUser(null);
     setEvents([]);
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("currentUser");
-    toast({ title: "Logged out" });
+    toast({ title: "Signed out" });
   };
 
   const createToken = async () => {
-    if (!authToken || !newTokenName.trim()) return;
+    if (!newTokenName.trim()) return;
     
     try {
-      const response = await fetch("/api/tokens", {
+      const response = await fetch("/api/ui/tokens", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${authToken}`,
-        },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ name: newTokenName }),
       });
       
@@ -212,12 +233,10 @@ export default function CalendarPage() {
   };
 
   const deleteToken = async (id: string) => {
-    if (!authToken) return;
-    
     try {
-      const response = await fetch(`/api/tokens/${id}`, {
+      const response = await fetch(`/api/ui/tokens/${id}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${authToken}` },
+        credentials: "include",
       });
       
       if (response.ok) {
@@ -260,7 +279,7 @@ export default function CalendarPage() {
   };
 
   const saveEvent = async () => {
-    if (!authToken || !eventForm.title.trim() || !eventForm.start) return;
+    if (!eventForm.title.trim() || !eventForm.start) return;
     
     const payload = {
       title: eventForm.title,
@@ -272,15 +291,13 @@ export default function CalendarPage() {
     };
     
     try {
-      const url = isEditMode && selectedEvent ? `/api/events/${selectedEvent.id}` : "/api/events";
+      const url = isEditMode && selectedEvent ? `/api/ui/events/${selectedEvent.id}` : "/api/ui/events";
       const method = isEditMode ? "PATCH" : "POST";
       
       const response = await fetch(url, {
         method,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${authToken}`,
-        },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(payload),
       });
       
@@ -298,12 +315,12 @@ export default function CalendarPage() {
   };
 
   const deleteEvent = async () => {
-    if (!authToken || !selectedEvent) return;
+    if (!selectedEvent) return;
     
     try {
-      const response = await fetch(`/api/events/${selectedEvent.id}`, {
+      const response = await fetch(`/api/ui/events/${selectedEvent.id}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${authToken}` },
+        credentials: "include",
       });
       
       if (response.ok) {
@@ -351,7 +368,15 @@ export default function CalendarPage() {
   const nextMonth = () => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
   const today = () => setCurrentDate(new Date());
 
-  if (!authToken) {
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!currentUser) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <Card className="w-full max-w-md">
@@ -363,12 +388,18 @@ export default function CalendarPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-muted-foreground text-sm">
-              Sign in to access your calendar and create events that can be managed via the API.
+              Sign in to access your calendar.
             </p>
             <Button onClick={() => setIsAuthDialogOpen(true)} className="w-full" data-testid="button-login">
               <LogIn className="h-4 w-4 mr-2" />
               Sign In
             </Button>
+            <Link href="/" className="block">
+              <Button variant="ghost" className="w-full" data-testid="button-back-home">
+                <Home className="h-4 w-4 mr-2" />
+                Back to Home
+              </Button>
+            </Link>
           </CardContent>
         </Card>
 
@@ -394,6 +425,7 @@ export default function CalendarPage() {
                   type="password"
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleAuth()}
                   data-testid="input-password"
                 />
               </div>
@@ -402,7 +434,8 @@ export default function CalendarPage() {
               <Button variant="ghost" onClick={() => setIsRegisterMode(!isRegisterMode)} data-testid="button-toggle-auth-mode">
                 {isRegisterMode ? "Already have an account?" : "Create new account"}
               </Button>
-              <Button onClick={handleAuth} data-testid="button-submit-auth">
+              <Button onClick={handleAuth} disabled={authSubmitting} data-testid="button-submit-auth">
+                {authSubmitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 {isRegisterMode ? "Register" : "Sign In"}
               </Button>
             </DialogFooter>
@@ -417,6 +450,11 @@ export default function CalendarPage() {
       <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="flex h-14 items-center justify-between gap-4 px-4">
           <div className="flex items-center gap-2">
+            <Link href="/">
+              <Button variant="ghost" size="icon" data-testid="button-home">
+                <Home className="h-4 w-4" />
+              </Button>
+            </Link>
             <CalendarIcon className="h-5 w-5 text-primary" />
             <h1 className="font-semibold">Calendar</h1>
           </div>
@@ -470,7 +508,11 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        {viewMode === "month" ? (
+        {loading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        ) : viewMode === "month" ? (
           <Card>
             <CardContent className="p-0">
               <div className="grid grid-cols-7 border-b">
@@ -630,90 +672,84 @@ export default function CalendarPage() {
               <Label htmlFor="event-allday">All-day event</Label>
             </div>
           </div>
-          <DialogFooter className="flex-row justify-between gap-2">
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
             {isEditMode && (
               <Button variant="destructive" onClick={deleteEvent} data-testid="button-delete-event">
                 <Trash2 className="h-4 w-4 mr-1" />
                 Delete
               </Button>
             )}
-            <div className="flex gap-2 ml-auto">
-              <Button variant="outline" onClick={() => setIsEventDialogOpen(false)} data-testid="button-cancel-event">
-                Cancel
-              </Button>
-              <Button onClick={saveEvent} data-testid="button-save-event">
-                {isEditMode ? "Update" : "Create"}
-              </Button>
-            </div>
+            <Button onClick={saveEvent} data-testid="button-save-event">
+              {isEditMode ? "Save Changes" : "Create Event"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isTokenDialogOpen} onOpenChange={setIsTokenDialogOpen}>
+      <Dialog open={isTokenDialogOpen} onOpenChange={(open) => { setIsTokenDialogOpen(open); if (!open) setGeneratedToken(null); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>API Tokens</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <Key className="h-5 w-5" />
+              API Tokens for External Tools
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <p className="text-sm text-muted-foreground">
-              Create API tokens to allow Custom GPT Actions or other services to access your calendar.
+              Create API tokens to allow external tools like ChatGPT to access your calendar.
+              These tokens are only needed for external integrations, not for using this app.
             </p>
+            
+            {generatedToken && (
+              <div className="p-3 bg-accent rounded-md space-y-2">
+                <p className="text-sm font-medium">New token created - copy it now:</p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 text-xs bg-background p-2 rounded overflow-x-auto">
+                    {showToken ? generatedToken : "••••••••••••••••"}
+                  </code>
+                  <Button variant="ghost" size="icon" onClick={() => setShowToken(!showToken)}>
+                    {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => { navigator.clipboard.writeText(generatedToken); toast({ title: "Copied to clipboard" }); }}>
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">This token will not be shown again.</p>
+              </div>
+            )}
             
             <div className="flex gap-2">
               <Input
-                placeholder="Token name (e.g., 'My GPT')"
+                placeholder="Token name (e.g., ChatGPT)"
                 value={newTokenName}
                 onChange={(e) => setNewTokenName(e.target.value)}
                 data-testid="input-token-name"
               />
               <Button onClick={createToken} disabled={!newTokenName.trim()} data-testid="button-create-token">
+                <Plus className="h-4 w-4 mr-1" />
                 Create
               </Button>
             </div>
-
-            {generatedToken && (
-              <Card className="bg-accent/50">
-                <CardContent className="p-3">
-                  <p className="text-xs text-muted-foreground mb-2">Copy this token now - it won't be shown again:</p>
-                  <div className="flex items-center gap-2">
-                    <code className="flex-1 text-xs bg-background p-2 rounded overflow-x-auto">
-                      {showToken ? generatedToken : "••••••••••••••••"}
-                    </code>
-                    <Button variant="ghost" size="icon" onClick={() => setShowToken(!showToken)}>
-                      {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </Button>
-                    <Button variant="ghost" size="icon" onClick={() => {
-                      navigator.clipboard.writeText(generatedToken);
-                      toast({ title: "Token copied to clipboard" });
-                    }} data-testid="button-copy-token">
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">Existing Tokens</h4>
-              {tokens.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No tokens yet</p>
-              ) : (
-                tokens.map((token) => (
-                  <div key={token.id} className="flex items-center justify-between p-2 border rounded">
+            
+            {tokens.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-medium">Existing Tokens</h4>
+                {tokens.map((token) => (
+                  <div key={token.id} className="flex items-center justify-between p-2 bg-muted rounded-md">
                     <div>
-                      <p className="text-sm font-medium">{token.name}</p>
+                      <p className="font-medium text-sm">{token.name}</p>
                       <p className="text-xs text-muted-foreground">
                         Created {new Date(token.createdAt).toLocaleDateString()}
-                        {token.lastUsedAt && ` | Last used ${new Date(token.lastUsedAt).toLocaleDateString()}`}
+                        {token.lastUsedAt && ` • Last used ${new Date(token.lastUsedAt).toLocaleDateString()}`}
                       </p>
                     </div>
                     <Button variant="ghost" size="icon" onClick={() => deleteToken(token.id)} data-testid={`button-delete-token-${token.id}`}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
-                ))
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
