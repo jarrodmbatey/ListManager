@@ -2,12 +2,21 @@
 
 ## Design Approach
 
-**Selected Approach**: Design System - Material Design 3 + Modern Productivity Tools (Notion, Linear, Todoist)
+**Selected Approach**: Cyberpunk Aesthetic with Modern Productivity Foundations
 
-**Justification**: This is a utility-focused productivity application requiring efficient information display, complex gestural interactions, and clarity across nested hierarchies. Material Design's mobile-first principles combined with the clean aesthetics of modern productivity tools will ensure usability while maintaining visual polish.
+**Justification**: This is a utility-focused productivity application featuring a striking cyberpunk color palette with deep navy backgrounds, vibrant cyan/turquoise accents, purple secondary colors, and pink/magenta highlights. The dark theme creates an immersive, focused environment while the neon-like accent colors provide clear visual hierarchy.
+
+**Color Palette**:
+- **Primary (Cyan/Turquoise)**: HSL 185 85% - Vibrant cyan for primary actions, buttons, and focus states
+- **Secondary (Purple)**: HSL 270 45% - Deep purple for secondary elements and surfaces
+- **Accent (Pink/Magenta)**: HSL 300 50% - Pink/magenta for highlights and special states
+- **Background**: Dark navy (HSL 230 35% 8% in dark mode)
+- **Cards/Surfaces**: Slightly elevated navy (HSL 230 35% 11%)
+- **Foreground**: Light cyan-tinted white (HSL 200 20% 95%)
 
 **Key Principles**:
-- Clarity over decoration - information hierarchy is paramount
+- Dark-first design with vibrant neon accents
+- Clear visual hierarchy through color contrast
 - Touch-optimized interactions with clear visual feedback
 - Consistent spatial relationships for cognitive ease
 - Purposeful use of elevation and depth to indicate hierarchy
