@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // List item types
-export type BlockType = 'list' | 'table' | 'task' | 'shopping' | 'directory' | 'knowledge' | 'timeline';
+export type BlockType = 'list' | 'table' | 'task' | 'shopping' | 'directory' | 'knowledge' | 'timeline' | 'inventory' | 'hyperlinks';
 
 // Formatting rule schema
 export const formattingRuleSchema = z.object({
@@ -23,6 +23,14 @@ export const itemMetadataSchema = z.object({
   dueDate: z.string().optional(),
   quantity: z.number().optional(),
   category: z.string().optional(),
+  // Inventory-specific fields
+  inventoryNumber: z.string().optional(),
+  qrCodeValue: z.string().optional(),
+  qrCodeDataUrl: z.string().optional(),
+  // Hyperlinks-specific fields
+  url: z.string().optional(),
+  aiSummary: z.string().optional(),
+  aiSummaryStatus: z.enum(['pending', 'ready', 'error']).optional(),
 });
 
 export type ItemMetadata = z.infer<typeof itemMetadataSchema>;
@@ -48,11 +56,19 @@ export interface Item {
   formattingOverrides?: Record<string, any>;
 }
 
+// Table configuration for special block types
+export const tableConfigSchema = z.object({
+  nextInventoryNumber: z.number().optional(), // For inventory blocks
+  qrPrefix: z.string().optional(), // Prefix for QR codes
+}).optional();
+
+export type TableConfig = z.infer<typeof tableConfigSchema>;
+
 // Block/Tile schema
 export const blockSchema = z.object({
   id: z.string(),
   title: z.string(),
-  type: z.enum(['list', 'table', 'task', 'shopping', 'directory', 'knowledge', 'timeline']),
+  type: z.enum(['list', 'table', 'task', 'shopping', 'directory', 'knowledge', 'timeline', 'inventory', 'hyperlinks']),
   borderColor: z.string(),
   items: z.array(itemSchema),
   formattingRules: z.array(formattingRuleSchema),
@@ -61,6 +77,7 @@ export const blockSchema = z.object({
   isMinimized: z.boolean(),
   isPinned: z.boolean(),
   listFormat: z.enum(['bullet', 'numbered', 'lettered', 'outline']).optional(),
+  tableConfig: tableConfigSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -143,6 +160,13 @@ export function generateId(): string {
 // Helper to create a new block
 export function createBlock(title: string, type: BlockType = 'list', borderColor?: string): Block {
   const colorIndex = Math.floor(Math.random() * defaultBlockColors.length);
+  
+  // Set up table config for inventory blocks
+  const tableConfig = type === 'inventory' ? {
+    nextInventoryNumber: 1,
+    qrPrefix: 'INV',
+  } : undefined;
+  
   return {
     id: generateId(),
     title,
@@ -155,6 +179,7 @@ export function createBlock(title: string, type: BlockType = 'list', borderColor
     isMinimized: false,
     isPinned: false,
     listFormat: 'bullet',
+    tableConfig,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

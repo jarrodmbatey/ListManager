@@ -9,6 +9,8 @@ import {
   FileText,
   X,
   Check,
+  QrCode,
+  Link2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +28,8 @@ const blockTypes: { type: BlockType; icon: typeof List; label: string; descripti
   { type: 'table', icon: Table, label: 'Table', description: 'Rows and columns for data' },
   { type: 'directory', icon: BookOpen, label: 'Directory', description: 'Linked list of sublists' },
   { type: 'knowledge', icon: FileText, label: 'Notes', description: 'Formatted text blocks' },
+  { type: 'inventory', icon: QrCode, label: 'Inventory', description: 'Items with QR codes and auto-generated IDs' },
+  { type: 'hyperlinks', icon: Link2, label: 'Hyperlinks', description: 'Links with AI-generated summaries' },
 ];
 
 export function CreateBlockDialog({ onClose, onCreate }: CreateBlockDialogProps) {

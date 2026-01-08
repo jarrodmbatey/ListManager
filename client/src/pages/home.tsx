@@ -6,6 +6,8 @@ import { Header } from "@/components/header";
 import { BottomNav } from "@/components/bottom-nav";
 import { BlockGrid } from "@/components/block-grid";
 import { ListView } from "@/components/list-view";
+import { InventoryTableView } from "@/components/inventory-table-view";
+import { HyperlinksTableView } from "@/components/hyperlinks-table-view";
 import { MultiColumnView } from "@/components/multi-column-view";
 import { DashboardView } from "@/components/dashboard-view";
 import { SearchView } from "@/components/search-view";
@@ -211,8 +213,36 @@ export default function Home() {
 
   // Render based on current view
   const renderContent = () => {
-    // If a block is open in single column mode, show the list view
+    // If a block is open in single column mode, show the appropriate view
     if (openBlock && !isMultiColumnMode) {
+      // Render special views for inventory and hyperlinks
+      if (openBlock.type === 'inventory') {
+        return (
+          <InventoryTableView
+            block={openBlock}
+            onBack={() => setOpenBlockId(null)}
+            onAddItem={addItem}
+            onUpdateItem={updateItem}
+            onDeleteItem={deleteItem}
+            onUpdateBlock={updateBlock}
+          />
+        );
+      }
+      
+      if (openBlock.type === 'hyperlinks') {
+        return (
+          <HyperlinksTableView
+            block={openBlock}
+            onBack={() => setOpenBlockId(null)}
+            onAddItem={addItem}
+            onUpdateItem={updateItem}
+            onDeleteItem={deleteItem}
+            onUpdateBlock={updateBlock}
+          />
+        );
+      }
+      
+      // Default list view for other block types
       return (
         <ListView
           block={openBlock}
@@ -445,8 +475,35 @@ export default function Home() {
       {fullscreenBlockId && (() => {
         const fullscreenBlock = state.blocks.find((b) => b.id === fullscreenBlockId);
         if (!fullscreenBlock) return null;
-        return (
-          <div className="fixed inset-0 z-50 bg-background">
+        
+        const renderFullscreenView = () => {
+          if (fullscreenBlock.type === 'inventory') {
+            return (
+              <InventoryTableView
+                block={fullscreenBlock}
+                onBack={() => setFullscreenBlockId(null)}
+                onAddItem={addItem}
+                onUpdateItem={updateItem}
+                onDeleteItem={deleteItem}
+                onUpdateBlock={updateBlock}
+              />
+            );
+          }
+          
+          if (fullscreenBlock.type === 'hyperlinks') {
+            return (
+              <HyperlinksTableView
+                block={fullscreenBlock}
+                onBack={() => setFullscreenBlockId(null)}
+                onAddItem={addItem}
+                onUpdateItem={updateItem}
+                onDeleteItem={deleteItem}
+                onUpdateBlock={updateBlock}
+              />
+            );
+          }
+          
+          return (
             <ListView
               block={fullscreenBlock}
               onBack={() => setFullscreenBlockId(null)}
@@ -456,6 +513,12 @@ export default function Home() {
               onReorderItems={reorderItems}
               onUpdateBlock={updateBlock}
             />
+          );
+        };
+        
+        return (
+          <div className="fixed inset-0 z-50 bg-background">
+            {renderFullscreenView()}
           </div>
         );
       })()}
