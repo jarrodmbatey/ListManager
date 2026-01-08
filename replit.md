@@ -64,7 +64,42 @@ Preferred communication style: Simple, everyday language.
 - **Inventory**: Table-based with auto-generated inventory numbers (INV-000001 format), QR code generation using `qrcode` library, and print functionality for QR codes
 - **Hyperlinks**: Table-based with URL input column and AI summary placeholder (pending AI integration)
 
-**Database Ready**: Drizzle ORM configured with PostgreSQL dialect. Schema file exists but current implementation uses localStorage. Database can be provisioned when needed.
+**PostgreSQL Database** (Active):
+- `users`: User accounts with hashed passwords
+- `api_tokens`: Bearer tokens for API authentication (hashed storage)
+- `calendar_events`: Calendar events with full CRUD support
+
+**Database Ready**: Drizzle ORM configured with PostgreSQL dialect. List data uses localStorage while calendar data uses PostgreSQL.
+
+## Calendar & API Integration
+
+**Calendar Page** (`/calendar`):
+- Month view and agenda view for events
+- Create, edit, and delete calendar events
+- User authentication with username/password
+- API token management for Custom GPT integration
+
+**API Endpoints** (Bearer token authentication):
+- `POST /api/auth/register` - Create new user account
+- `POST /api/auth/login` - Login and get auth token
+- `POST /api/tokens` - Create API token for GPT Actions
+- `GET /api/tokens` - List user's API tokens
+- `DELETE /api/tokens/:id` - Revoke API token
+- `POST /api/events` - Create calendar event
+- `GET /api/events` - List events (supports date range filtering)
+- `GET /api/events/:id` - Get single event
+- `PATCH /api/events/:id` - Update event
+- `DELETE /api/events/:id` - Delete event
+
+**OpenAPI Schema**: Available at `/openapi.json` for Custom GPT Action configuration
+
+**Custom GPT Setup**:
+1. Navigate to `/calendar` and sign in
+2. Click the key icon to manage API tokens
+3. Create a new token and copy it
+4. In ChatGPT, create a Custom GPT with Action
+5. Import the OpenAPI schema from `https://[your-replit-url]/openapi.json`
+6. Configure Bearer authentication with your API token
 
 ### Key Design Decisions
 
