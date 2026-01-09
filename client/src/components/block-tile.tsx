@@ -1,6 +1,6 @@
 import { Block } from "@shared/schema";
 import { useLongPress } from "@/hooks/use-long-press";
-import { ChevronDown, ChevronUp, List, CheckSquare, ShoppingCart, Table, BookOpen, FileText, Layers } from "lucide-react";
+import { ChevronDown, ChevronUp, List, CheckSquare, ShoppingCart, Table, BookOpen, FileText, Layers, Calendar, Package, Link } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface BlockTileProps {
@@ -17,6 +17,9 @@ const blockTypeIcons = {
   table: Table,
   directory: BookOpen,
   knowledge: FileText,
+  timeline: Calendar,
+  inventory: Package,
+  hyperlinks: Link,
 };
 
 export function BlockTile({ block, onOpen, onToggleMinimize, onLongPress }: BlockTileProps) {
