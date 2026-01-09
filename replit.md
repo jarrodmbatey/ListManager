@@ -101,6 +101,14 @@ Preferred communication style: Simple, everyday language.
 5. Import the OpenAPI schema from `https://[your-replit-url]/openapi.json`
 6. Configure Bearer authentication with your API token
 
+## Recent Changes
+
+- **Navigation Rename (Jan 2026)**: "Home" tab renamed to "Lists", "Lifeline" renamed to "Timelines"
+- **Navigation Order**: Dashboard (leftmost), Lists, Search, Timelines, Calendar, Settings (rightmost)
+- **Route Updates**: `/lifeline` changed to `/timelines`
+- **File Rename**: `lifeline.tsx` renamed to `timelines.tsx`
+- **State Schema**: `currentView` enum changed from 'home' to 'lists'
+
 ### Key Design Decisions
 
 1. **Client-first data storage**: Using localStorage allows offline functionality and eliminates network latency for a snappy user experience. Server-side sync can be added later.
