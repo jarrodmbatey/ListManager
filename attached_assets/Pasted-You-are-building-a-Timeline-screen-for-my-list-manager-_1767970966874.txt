@@ -1,0 +1,81 @@
+You are building a Timeline screen for my “list manager” app. The Timeline visualizes multiple categories of life events as horizontal “lifelines” stacked on the screen (like my sketch): a baseline from “Birth” to “Present” and several colored lines above it (Jobs, Relationships, Homes, and a general LifeLine).
+
+TECH STACK
+- Use React + TypeScript + Vite (web) and plain CSS (or CSS modules). No external charting libraries.
+- Make it responsive (mobile-first) and smooth at 60fps for typical data sizes.
+
+CORE UI REQUIREMENTS
+1) Screen layout
+- Top area: a row (or wrap) of toggle controls for categories:
+  - LifeLine
+  - Jobs
+  - Relationships
+  - Homes
+- Each toggle shows/hides that category’s lifeline row(s).
+- Toggles should look like pill buttons with an “on/off” state and an optional small color dot matching the category.
+
+2) Timeline canvas
+- Horizontal timeline axis spanning from Birth -> Present.
+- Show “Birth” label on the far left and “Present” on the far right.
+- Under/near the axis, show subtle tick marks (ex: every 5 years) with labels (configurable).
+- Above the axis, show one row per category (or multiple rows if events overlap heavily).
+- Each category row is a line (90% opacity) with event segments drawn as rounded rectangles sitting on that line.
+- Event segments have a start and end date; if end is null, treat it as “Present”.
+- Overlaps within the same category should visually stack or slightly offset vertically to avoid hiding segments.
+
+3) Interaction
+- Hover (desktop) or tap (mobile) an event segment to open a small details popover:
+  - title
+  - date range (start–end or start–Present)
+  - description (optional)
+  - location (optional)
+  - notes (optional)
+- Clicking outside closes the popover.
+- Add a “zoom” control: buttons for Zoom In / Zoom Out plus a “Reset” option.
+  - Zoom changes the horizontal scale (pixels per year).
+  - Keep the left/right axis labels visible.
+
+4) Data model
+Create TypeScript types like:
+- Category: "lifeline" | "jobs" | "relationships" | "homes"
+- TimelineEvent: { id, category, title, startDate, endDate?, description?, location?, notes? }
+- TimelineConfig: { birthDate, presentDate, tickIntervalYears, defaultVisibleCategories }
+
+Provide a sample dataset with:
+- 2 jobs, 1 relationship, 3 homes, and a general lifeline row.
+Use realistic example dates (can be fake). Include at least one overlapping case.
+
+5) Rendering rules
+- Map dates to x positions using linear interpolation between birthDate and presentDate.
+- Allow horizontal scrolling on small screens (the canvas can be wider than viewport).
+- Keep the toggle row and zoom controls sticky at the top when scrolling vertically.
+
+6) Visual styling
+- Color scheme:
+  - Jobs = blue
+  - Relationships = red/orange
+  - Homes = green
+  - LifeLine = neutral/dark
+- Use rounded endpoints and subtle shadows on event segments.
+- Make it clean, modern, and readable.
+
+7) Code organization
+- Create components:
+  - TimelineScreen.tsx (page wrapper)
+  - CategoryToggles.tsx
+  - TimelineCanvas.tsx
+  - EventSegment.tsx
+  - EventPopover.tsx
+  - utils/dateScale.ts (date parsing + mapping)
+- Include basic unit-tested utility functions if easy (optional), or at least well-commented utilities.
+
+DELIVERABLES
+- A working app in Replit that runs with `npm install` + `npm run dev`.
+- The Timeline screen should be the default route/page.
+- Include brief instructions in README.md describing how to add more events and categories.
+
+BONUS (if time)
+- Animate show/hide of category rows (height transition).
+- Keyboard accessibility: tab to event segments, enter to open popover, esc to close.
+
+Start by scaffolding the Vite React TS project, then implement the components and sample data, then polish styling and interactions.
