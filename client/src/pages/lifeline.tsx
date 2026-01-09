@@ -140,10 +140,11 @@ export default function LifelinePage() {
       return;
     }
     
+    const existingConfig = selectedBlock.tableConfig || {};
     const updatedBlock = {
       ...selectedBlock,
       tableConfig: {
-        ...selectedBlock.tableConfig,
+        ...existingConfig,
         timelineCategories: [...categories, newCategoryName.trim()],
       },
       updatedAt: new Date().toISOString(),
