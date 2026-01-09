@@ -164,10 +164,10 @@
 **Empty States**:
 - Centered content with icon (size-16), text-gray-400
 - CTA button below message
-- Illustration style: Simple line icons from Heroicons
+- Illustration style: Simple line icons from Lucide React
 
 ---
 
 ## Images
 
-This application does NOT use hero images or decorative imagery. All visual elements are functional UI components. Icons used throughout from **Heroicons** (via CDN) for consistency and performance.
+This application does NOT use hero images or decorative imagery. All visual elements are functional UI components. Icons used throughout from **Lucide React** icon library for consistency and performance.
