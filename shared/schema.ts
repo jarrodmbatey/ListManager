@@ -65,8 +65,8 @@ export interface Item {
   formattingOverrides?: Record<string, any>;
 }
 
-// Default timeline categories
-export const defaultTimelineCategories = ['Job', 'Homes', 'Relationships'];
+// Default timeline categories (lowercase to match Category union in dateScale.ts)
+export const defaultTimelineCategories = ['jobs', 'homes', 'relationships', 'lifeline'];
 
 // Table configuration for special block types
 export const tableConfigSchema = z.object({

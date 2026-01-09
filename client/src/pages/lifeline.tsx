@@ -43,7 +43,7 @@ import { TimelineCanvas } from "@/components/timeline/TimelineCanvas";
 import { CategoryToggles } from "@/components/timeline/CategoryToggles";
 import { ZoomControls } from "@/components/timeline/ZoomControls";
 import { EventPopover } from "@/components/timeline/EventPopover";
-import { TimelineEvent, Category, categoryColors } from "@/lib/dateScale";
+import { TimelineEvent, Category, categoryColors, parseDate } from "@/lib/dateScale";
 
 const STORAGE_KEY = "concurrent-list-manager-state";
 
@@ -59,66 +59,7 @@ interface TimelineEntry extends Item {
   };
 }
 
-const SAMPLE_EVENTS: TimelineEvent[] = [
-  {
-    id: "sample-1",
-    category: "lifeline",
-    title: "Life Journey",
-    startDate: new Date(1990, 0, 1),
-    endDate: undefined,
-    description: "Main life timeline",
-  },
-  {
-    id: "sample-2",
-    category: "jobs",
-    title: "First Job - Startup",
-    startDate: new Date(2012, 5, 1),
-    endDate: new Date(2015, 8, 30),
-    description: "Software Developer",
-    location: "San Francisco, CA",
-  },
-  {
-    id: "sample-3",
-    category: "jobs",
-    title: "Tech Company",
-    startDate: new Date(2015, 9, 1),
-    endDate: undefined,
-    description: "Senior Engineer",
-    location: "New York, NY",
-  },
-  {
-    id: "sample-4",
-    category: "relationships",
-    title: "Partner",
-    startDate: new Date(2014, 2, 14),
-    endDate: undefined,
-    description: "Met at a conference",
-  },
-  {
-    id: "sample-5",
-    category: "homes",
-    title: "College Dorm",
-    startDate: new Date(2008, 8, 1),
-    endDate: new Date(2012, 5, 15),
-    location: "Boston, MA",
-  },
-  {
-    id: "sample-6",
-    category: "homes",
-    title: "First Apartment",
-    startDate: new Date(2012, 6, 1),
-    endDate: new Date(2016, 3, 30),
-    location: "San Francisco, CA",
-  },
-  {
-    id: "sample-7",
-    category: "homes",
-    title: "Current Home",
-    startDate: new Date(2016, 4, 1),
-    endDate: undefined,
-    location: "Brooklyn, NY",
-  },
-];
+const VALID_CATEGORIES: Category[] = ["jobs", "homes", "relationships", "lifeline"];
 
 export default function LifelinePage() {
   const { toast } = useToast();
@@ -312,25 +253,30 @@ export default function LifelinePage() {
   };
 
   const timelineEvents = useMemo((): TimelineEvent[] => {
-    if (!selectedBlock) return SAMPLE_EVENTS;
+    if (!selectedBlock) return [];
     
-    return selectedBlock.items.map((item): TimelineEvent => {
-      const cat = item.metadata.timelineCategory?.toLowerCase() || "lifeline";
-      const category: Category = ["jobs", "relationships", "homes", "lifeline"].includes(cat) 
-        ? cat as Category 
-        : "lifeline";
-      
-      return {
-        id: item.id,
-        category,
-        title: item.metadata.timelineUser || item.content,
-        startDate: new Date(item.metadata.timelineStartDate || Date.now()),
-        endDate: item.metadata.timelineEndDate ? new Date(item.metadata.timelineEndDate) : undefined,
-        description: item.metadata.description,
-        location: item.metadata.location,
-        notes: item.metadata.notes,
-      };
-    });
+    return selectedBlock.items
+      .map((item): TimelineEvent | null => {
+        const startDate = parseDate(item.metadata.timelineStartDate);
+        if (!startDate) return null;
+        
+        const cat = item.metadata.timelineCategory?.toLowerCase() || "lifeline";
+        const category: Category = VALID_CATEGORIES.includes(cat as Category) 
+          ? cat as Category 
+          : "lifeline";
+        
+        return {
+          id: item.id,
+          category,
+          title: item.metadata.timelineUser || item.content,
+          startDate,
+          endDate: parseDate(item.metadata.timelineEndDate) || undefined,
+          description: item.metadata.description,
+          location: item.metadata.location,
+          notes: item.metadata.notes,
+        };
+      })
+      .filter((event): event is TimelineEvent => event !== null);
   }, [selectedBlock]);
 
   const handleEventClick = (event: TimelineEvent, rect: DOMRect) => {

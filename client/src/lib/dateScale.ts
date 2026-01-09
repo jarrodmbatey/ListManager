@@ -32,6 +32,17 @@ export const categoryLabels: Record<Category, string> = {
   lifeline: "LifeLine",
 };
 
+export function parseDate(dateStr: string | undefined): Date | null {
+  if (!dateStr) return null;
+  try {
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return null;
+    return date;
+  } catch {
+    return null;
+  }
+}
+
 export function dateToPosition(
   date: Date,
   birthDate: Date,
