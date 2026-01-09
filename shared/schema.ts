@@ -244,17 +244,50 @@ import { createInsertSchema } from "drizzle-zod";
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+  email: text("email").unique(),
+  password: text("password"), // null for OAuth-only accounts
+  birthday: text("birthday").notNull(), // ISO date string for timeline baseline
+  displayName: text("display_name"),
+  oauthProvider: text("oauth_provider"), // 'apple', 'google', or null for email/password
+  oauthSubject: text("oauth_subject"), // Provider's unique user ID
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
+  email: true,
   password: true,
+  birthday: true,
+  displayName: true,
+  oauthProvider: true,
+  oauthSubject: true,
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// Auth request schemas
+export const signupRequestSchema = z.object({
+  email: z.string().email("Please enter a valid email"),
+  password: z.string().min(6, "Password must be at least 6 characters"),
+  birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Birthday must be in YYYY-MM-DD format"),
+  displayName: z.string().optional(),
+});
+
+export const loginRequestSchema = z.object({
+  email: z.string().email("Please enter a valid email"),
+  password: z.string().min(1, "Password is required"),
+});
+
+export const oauthCallbackSchema = z.object({
+  provider: z.enum(['apple', 'google']),
+  idToken: z.string(),
+  birthday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Birthday must be in YYYY-MM-DD format"),
+});
+
+export type SignupRequest = z.infer<typeof signupRequestSchema>;
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+export type OAuthCallbackRequest = z.infer<typeof oauthCallbackSchema>;
 
 // API Tokens table for GPT Action authentication
 export const apiTokens = pgTable("api_tokens", {

@@ -2,51 +2,106 @@ import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { authenticateApiToken, requireSessionAuth, hashPassword, comparePasswords, generateApiToken, hashApiToken } from "./auth";
-import { createEventRequestSchema, updateEventRequestSchema } from "@shared/schema";
+import { createEventRequestSchema, updateEventRequestSchema, signupRequestSchema, loginRequestSchema } from "@shared/schema";
 import { z } from "zod";
+
+async function seedAdminAccount() {
+  try {
+    const existingAdmin = await storage.getUserByEmail("admin@admin.com");
+    if (!existingAdmin) {
+      const hashedPassword = await hashPassword("admin");
+      await storage.createUser({
+        username: "admin",
+        email: "admin@admin.com",
+        password: hashedPassword,
+        birthday: "1988-09-22",
+        displayName: "Admin",
+      });
+      console.log("Admin account created: admin@admin.com");
+    }
+  } catch (error) {
+    console.error("Failed to seed admin account:", error);
+  }
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   
+  await seedAdminAccount();
+  
   // ============================================
   // Session-based UI Authentication
   // ============================================
   
-  app.post("/api/ui/auth/register", async (req: Request, res: Response) => {
+  app.post("/api/ui/auth/signup", async (req: Request, res: Response) => {
     try {
-      const { username, password } = req.body;
-      
-      if (!username || !password) {
-        return res.status(400).json({ error: "Username and password are required" });
+      const parsed = signupRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
       }
       
-      const existingUser = await storage.getUserByUsername(username);
+      const { email, password, birthday, displayName } = parsed.data;
+      
+      const existingUser = await storage.getUserByEmail(email);
       if (existingUser) {
-        return res.status(400).json({ error: "Username already exists" });
+        return res.status(400).json({ error: "Email already registered" });
       }
       
       const hashedPassword = await hashPassword(password);
-      const user = await storage.createUser({ username, password: hashedPassword });
+      const username = email.split("@")[0] + "_" + Date.now().toString(36);
       
-      res.status(201).json({ id: user.id, username: user.username });
+      const user = await storage.createUser({ 
+        username, 
+        email,
+        password: hashedPassword,
+        birthday,
+        displayName: displayName || email.split("@")[0],
+      });
+      
+      await new Promise<void>((resolve, reject) => {
+        req.session.regenerate((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+      
+      req.session.userId = user.id;
+      req.session.username = user.username;
+      
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+      
+      res.status(201).json({ 
+        user: { 
+          id: user.id, 
+          email: user.email, 
+          displayName: user.displayName,
+          birthday: user.birthday 
+        } 
+      });
     } catch (error) {
-      console.error("Registration error:", error);
-      res.status(500).json({ error: "Registration failed" });
+      console.error("Signup error:", error);
+      res.status(500).json({ error: "Signup failed" });
     }
   });
 
   app.post("/api/ui/auth/login", async (req: Request, res: Response) => {
     try {
-      const { username, password } = req.body;
-      
-      if (!username || !password) {
-        return res.status(400).json({ error: "Username and password are required" });
+      const parsed = loginRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Validation failed", details: parsed.error.issues });
       }
       
-      const user = await storage.getUserByUsername(username);
-      if (!user) {
+      const { email, password } = parsed.data;
+      
+      const user = await storage.getUserByEmail(email);
+      if (!user || !user.password) {
         return res.status(401).json({ error: "Invalid credentials" });
       }
       
@@ -72,7 +127,14 @@ export async function registerRoutes(
         });
       });
       
-      res.json({ user: { id: user.id, username: user.username } });
+      res.json({ 
+        user: { 
+          id: user.id, 
+          email: user.email, 
+          displayName: user.displayName,
+          birthday: user.birthday 
+        } 
+      });
     } catch (error) {
       console.error("Login error:", error);
       res.status(500).json({ error: "Login failed" });
@@ -99,7 +161,14 @@ export async function registerRoutes(
         req.session.destroy(() => {});
         return res.json({ user: null });
       }
-      res.json({ user: { id: user.id, username: user.username } });
+      res.json({ 
+        user: { 
+          id: user.id, 
+          email: user.email,
+          displayName: user.displayName,
+          birthday: user.birthday 
+        } 
+      });
     } catch (error) {
       res.json({ user: null });
     }
@@ -287,7 +356,7 @@ export async function registerRoutes(
   
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
-      const { username, password } = req.body;
+      const { username, password, birthday } = req.body;
       
       if (!username || !password) {
         return res.status(400).json({ error: "Username and password are required" });
@@ -299,7 +368,11 @@ export async function registerRoutes(
       }
       
       const hashedPassword = await hashPassword(password);
-      const user = await storage.createUser({ username, password: hashedPassword });
+      const user = await storage.createUser({ 
+        username, 
+        password: hashedPassword,
+        birthday: birthday || "1990-01-01",
+      });
       
       res.status(201).json({ id: user.id, username: user.username });
     } catch (error) {
@@ -317,7 +390,7 @@ export async function registerRoutes(
       }
       
       const user = await storage.getUserByUsername(username);
-      if (!user) {
+      if (!user || !user.password) {
         return res.status(401).json({ error: "Invalid credentials" });
       }
       

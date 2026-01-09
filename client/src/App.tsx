@@ -6,12 +6,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import Home from "@/pages/home";
 import CalendarPage from "@/pages/calendar";
 import LifelinePage from "@/pages/lifeline";
+import AuthPage from "@/pages/auth";
 import NotFound from "@/pages/not-found";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
+      <Route path="/auth" component={AuthPage} />
       <Route path="/calendar" component={CalendarPage} />
       <Route path="/lifeline" component={LifelinePage} />
       <Route component={NotFound} />
