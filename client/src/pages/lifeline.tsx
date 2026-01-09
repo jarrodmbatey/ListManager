@@ -146,7 +146,7 @@ export default function LifelinePage() {
   
   const [zoom, setZoom] = useState(1);
   const [visibleCategories, setVisibleCategories] = useState<Set<Category>>(
-    new Set(["lifeline", "jobs", "relationships", "homes"])
+    () => new Set<Category>(["lifeline", "jobs", "relationships", "homes"])
   );
   const [selectedEvent, setSelectedEvent] = useState<TimelineEvent | null>(null);
   const [popoverPosition, setPopoverPosition] = useState({ x: 0, y: 0 });

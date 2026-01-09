@@ -36,6 +36,10 @@ export const itemMetadataSchema = z.object({
   timelineCategory: z.string().optional(),
   timelineStartDate: z.string().optional(),
   timelineEndDate: z.string().optional(),
+  // General fields for timeline events
+  description: z.string().optional(),
+  location: z.string().optional(),
+  notes: z.string().optional(),
 });
 
 export type ItemMetadata = z.infer<typeof itemMetadataSchema>;

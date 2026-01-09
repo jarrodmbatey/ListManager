@@ -11,6 +11,7 @@ import {
   Check,
   QrCode,
   Link2,
+  Clock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ const blockTypes: { type: BlockType; icon: typeof List; label: string; descripti
   { type: 'knowledge', icon: FileText, label: 'Notes', description: 'Formatted text blocks' },
   { type: 'inventory', icon: QrCode, label: 'Inventory', description: 'Items with QR codes and auto-generated IDs' },
   { type: 'hyperlinks', icon: Link2, label: 'Hyperlinks', description: 'Links with AI-generated summaries' },
+  { type: 'timeline', icon: Clock, label: 'Timeline', description: 'Life events with visual timeline view' },
 ];
 
 export function CreateBlockDialog({ onClose, onCreate }: CreateBlockDialogProps) {
