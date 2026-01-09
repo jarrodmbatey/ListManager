@@ -356,7 +356,7 @@ export async function registerRoutes(
   
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
-      const { username, password, birthday } = req.body;
+      const { username, password, birthday, email } = req.body;
       
       if (!username || !password) {
         return res.status(400).json({ error: "Username and password are required" });
@@ -370,8 +370,10 @@ export async function registerRoutes(
       const hashedPassword = await hashPassword(password);
       const user = await storage.createUser({ 
         username, 
+        email: email || null,
         password: hashedPassword,
         birthday: birthday || "1990-01-01",
+        displayName: username,
       });
       
       res.status(201).json({ id: user.id, username: user.username });
