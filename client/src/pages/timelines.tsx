@@ -4,6 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -20,8 +22,6 @@ import {
 } from "@/components/ui/select";
 import {
   Plus,
-  Home,
-  Calendar,
   Clock,
   Edit2,
   Trash2,
@@ -29,88 +29,78 @@ import {
   List,
   LayoutGrid,
   Settings2,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Calendar as CalendarIcon,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { Link } from "wouter";
 import {
-  Block,
-  Item,
-  createBlock,
+  Timeline,
+  TimelineItem,
+  TimelineType,
+  TimelinesState,
+  createTimeline as createTimelineHelper,
+  createTimelineItem,
   generateId,
-  defaultTimelineCategories,
+  defaultBlockColors,
+  BASE_LIFELINE_COLOR,
 } from "@shared/schema";
-import { TimelineCanvas } from "@/components/timeline/TimelineCanvas";
-import { CategoryToggles } from "@/components/timeline/CategoryToggles";
-import { ZoomControls } from "@/components/timeline/ZoomControls";
-import { EventPopover } from "@/components/timeline/EventPopover";
-import { TimelineEvent, Category, categoryColors, parseDate } from "@/lib/dateScale";
+import { parseDate, dateToPosition, generateTickMarks, formatDateRange } from "@/lib/dateScale";
 
-const STORAGE_KEY = "concurrent-list-manager-state";
+const TIMELINES_STORAGE_KEY = "concurrent-list-manager-timelines";
 
-interface TimelineEntry extends Item {
-  metadata: {
-    timelineUser?: string;
-    timelineCategory?: string;
-    timelineStartDate?: string;
-    timelineEndDate?: string;
-    description?: string;
-    location?: string;
-    notes?: string;
-  };
-}
-
-const VALID_CATEGORIES: Category[] = ["jobs", "homes", "relationships", "lifeline"];
+const defaultTimelinesState: TimelinesState = {
+  timelines: [],
+  birthDate: undefined,
+};
 
 export default function TimelinesPage() {
   const { toast } = useToast();
   const { user } = useAuth();
-  const [blocks, setBlocks] = useState<Block[]>(() => {
+  
+  const [state, setState] = useState<TimelinesState>(() => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
+      const stored = localStorage.getItem(TIMELINES_STORAGE_KEY);
       if (stored) {
-        const state = JSON.parse(stored);
-        return (state.blocks || []).filter((b: Block) => b.type === "timeline");
+        const parsed = JSON.parse(stored);
+        // Ensure base lifeline exists
+        const hasBaseLifeline = parsed.timelines?.some((t: Timeline) => t.isBaseLifeline);
+        if (!hasBaseLifeline) {
+          const baseLifeline = createTimelineHelper("Lifeline", "general", true, BASE_LIFELINE_COLOR);
+          parsed.timelines = [baseLifeline, ...(parsed.timelines || [])];
+        }
+        return parsed;
       }
     } catch (e) {
-      console.error("Failed to load state:", e);
+      console.error("Failed to load timelines state:", e);
     }
-    return [];
+    // Create default state with base lifeline
+    const baseLifeline = createTimelineHelper("Lifeline", "general", true, BASE_LIFELINE_COLOR);
+    return { ...defaultTimelinesState, timelines: [baseLifeline] };
   });
 
-  const [selectedBlock, setSelectedBlock] = useState<Block | null>(null);
-  const [viewMode, setViewMode] = useState<"visual" | "table">("visual");
-  const [isCreateBlockOpen, setIsCreateBlockOpen] = useState(false);
-  const [isCreateEntryOpen, setIsCreateEntryOpen] = useState(false);
-  const [isEditEntryOpen, setIsEditEntryOpen] = useState(false);
-  const [isConfigOpen, setIsConfigOpen] = useState(false);
-  const [newBlockTitle, setNewBlockTitle] = useState("");
-  const [editingEntry, setEditingEntry] = useState<TimelineEntry | null>(null);
+  const [selectedTimeline, setSelectedTimeline] = useState<Timeline | null>(null);
+  const [viewMode, setViewMode] = useState<"visual" | "list">("visual");
+  const [isCreateTimelineOpen, setIsCreateTimelineOpen] = useState(false);
+  const [isCreateItemOpen, setIsCreateItemOpen] = useState(false);
+  const [isEditItemOpen, setIsEditItemOpen] = useState(false);
+  const [isEditTimelineOpen, setIsEditTimelineOpen] = useState(false);
+  const [editingTimeline, setEditingTimeline] = useState<Timeline | null>(null);
+  const [editingItem, setEditingItem] = useState<TimelineItem | null>(null);
   
   const [zoom, setZoom] = useState(1);
-  const [visibleCategories, setVisibleCategories] = useState<Set<Category>>(
-    () => new Set<Category>(["lifeline", "jobs", "relationships", "homes"])
-  );
-  const [selectedEvent, setSelectedEvent] = useState<TimelineEvent | null>(null);
-  const [popoverPosition, setPopoverPosition] = useState({ x: 0, y: 0 });
   
-  const [birthDate, setBirthDate] = useState(() => {
-    return new Date(1990, 0, 1);
+  const [newTimelineForm, setNewTimelineForm] = useState({
+    name: "",
+    type: "general" as TimelineType,
+    color: defaultBlockColors[0],
   });
-  const [tickInterval, setTickInterval] = useState(5);
   
-  useEffect(() => {
-    if (user?.birthday) {
-      const parsed = new Date(user.birthday);
-      if (!isNaN(parsed.getTime())) {
-        setBirthDate(parsed);
-      }
-    }
-  }, [user?.birthday]);
-
-  const [entryForm, setEntryForm] = useState({
+  const [itemForm, setItemForm] = useState({
     title: "",
-    category: "jobs" as Category,
     startDate: "",
     endDate: "",
     description: "",
@@ -118,233 +108,569 @@ export default function TimelinesPage() {
     notes: "",
   });
 
-  const saveBlocks = useCallback((updatedBlocks: Block[]) => {
+  const birthDate = useMemo(() => {
+    if (state.birthDate) {
+      const parsed = new Date(state.birthDate);
+      if (!isNaN(parsed.getTime())) return parsed;
+    }
+    if (user?.birthday) {
+      const parsed = new Date(user.birthday);
+      if (!isNaN(parsed.getTime())) return parsed;
+    }
+    return new Date(1990, 0, 1);
+  }, [state.birthDate, user?.birthday]);
+
+  const presentDate = useMemo(() => new Date(), []);
+
+  // Save state to localStorage
+  const saveState = useCallback((newState: TimelinesState) => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      const state = stored ? JSON.parse(stored) : { blocks: [] };
-      const otherBlocks = state.blocks.filter((b: Block) => b.type !== "timeline");
-      state.blocks = [...otherBlocks, ...updatedBlocks];
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      setBlocks(updatedBlocks);
+      localStorage.setItem(TIMELINES_STORAGE_KEY, JSON.stringify(newState));
+      setState(newState);
     } catch (e) {
-      console.error("Failed to save state:", e);
+      console.error("Failed to save timelines state:", e);
       toast({ title: "Error", description: "Failed to save changes", variant: "destructive" });
     }
   }, [toast]);
 
-  const createTimeline = () => {
-    if (!newBlockTitle.trim()) return;
+  // Sync user birthday
+  useEffect(() => {
+    if (user?.birthday && !state.birthDate) {
+      saveState({ ...state, birthDate: user.birthday });
+    }
+  }, [user?.birthday, state, saveState]);
+
+  // Timeline CRUD operations
+  const handleCreateTimeline = () => {
+    if (!newTimelineForm.name.trim()) return;
     
-    const block = createBlock(newBlockTitle.trim(), "timeline");
-    const updatedBlocks = [...blocks, block];
-    saveBlocks(updatedBlocks);
-    setNewBlockTitle("");
-    setIsCreateBlockOpen(false);
-    setSelectedBlock(block);
+    const timeline = createTimelineHelper(
+      newTimelineForm.name.trim(),
+      newTimelineForm.type,
+      false,
+      newTimelineForm.color
+    );
+    timeline.order = state.timelines.length;
+    
+    saveState({ ...state, timelines: [...state.timelines, timeline] });
+    setNewTimelineForm({ name: "", type: "general", color: defaultBlockColors[0] });
+    setIsCreateTimelineOpen(false);
     toast({ title: "Timeline created" });
   };
 
-  const deleteTimeline = (blockId: string) => {
-    const updatedBlocks = blocks.filter((b) => b.id !== blockId);
-    saveBlocks(updatedBlocks);
-    if (selectedBlock?.id === blockId) {
-      setSelectedBlock(null);
+  const handleDeleteTimeline = (timelineId: string) => {
+    const timeline = state.timelines.find(t => t.id === timelineId);
+    if (timeline?.isBaseLifeline) {
+      toast({ title: "Cannot delete", description: "The base Lifeline cannot be deleted", variant: "destructive" });
+      return;
+    }
+    
+    const updatedTimelines = state.timelines.filter(t => t.id !== timelineId);
+    saveState({ ...state, timelines: updatedTimelines });
+    
+    if (selectedTimeline?.id === timelineId) {
+      setSelectedTimeline(null);
     }
     toast({ title: "Timeline deleted" });
   };
 
-  const getCategories = (): string[] => {
-    if (!selectedBlock?.tableConfig?.timelineCategories) {
-      return [...defaultTimelineCategories];
-    }
-    return selectedBlock.tableConfig.timelineCategories;
+  const handleToggleVisibility = (timelineId: string) => {
+    const updatedTimelines = state.timelines.map(t =>
+      t.id === timelineId ? { ...t, isVisible: !t.isVisible } : t
+    );
+    saveState({ ...state, timelines: updatedTimelines });
   };
 
-  const openCreateEntry = () => {
-    setEntryForm({
+  const handleUpdateTimeline = () => {
+    if (!editingTimeline) return;
+    
+    // Find the original timeline to check if it's base lifeline
+    const original = state.timelines.find(t => t.id === editingTimeline.id);
+    
+    const updatedTimelines = state.timelines.map(t => {
+      if (t.id !== editingTimeline.id) return t;
+      
+      // For base lifeline, preserve name and type, only allow color changes
+      if (t.isBaseLifeline) {
+        return {
+          ...t,
+          color: editingTimeline.color,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      
+      return { ...editingTimeline, updatedAt: new Date().toISOString() };
+    });
+    
+    saveState({ ...state, timelines: updatedTimelines });
+    setIsEditTimelineOpen(false);
+    setEditingTimeline(null);
+    toast({ title: "Timeline updated" });
+  };
+
+  // Item CRUD operations
+  const handleCreateItem = () => {
+    if (!selectedTimeline || !itemForm.title.trim() || !itemForm.startDate) return;
+    
+    const item = createTimelineItem(
+      selectedTimeline.id,
+      itemForm.title.trim(),
+      itemForm.startDate,
+      itemForm.endDate || undefined
+    );
+    item.metadata = {
+      description: itemForm.description || undefined,
+      location: itemForm.location || undefined,
+      notes: itemForm.notes || undefined,
+    };
+    
+    const updatedTimelines = state.timelines.map(t =>
+      t.id === selectedTimeline.id
+        ? { ...t, items: [...t.items, item], updatedAt: new Date().toISOString() }
+        : t
+    );
+    saveState({ ...state, timelines: updatedTimelines });
+    
+    // Update selected timeline reference
+    const updated = updatedTimelines.find(t => t.id === selectedTimeline.id);
+    if (updated) setSelectedTimeline(updated);
+    
+    resetItemForm();
+    setIsCreateItemOpen(false);
+    toast({ title: "Event added" });
+  };
+
+  const handleUpdateItem = () => {
+    if (!selectedTimeline || !editingItem || !itemForm.title.trim() || !itemForm.startDate) return;
+    
+    const updatedItem: TimelineItem = {
+      ...editingItem,
+      title: itemForm.title.trim(),
+      startDate: itemForm.startDate,
+      endDate: itemForm.endDate || undefined,
+      metadata: {
+        description: itemForm.description || undefined,
+        location: itemForm.location || undefined,
+        notes: itemForm.notes || undefined,
+      },
+    };
+    
+    const updatedTimelines = state.timelines.map(t =>
+      t.id === selectedTimeline.id
+        ? {
+            ...t,
+            items: t.items.map(i => i.id === editingItem.id ? updatedItem : i),
+            updatedAt: new Date().toISOString(),
+          }
+        : t
+    );
+    saveState({ ...state, timelines: updatedTimelines });
+    
+    const updated = updatedTimelines.find(t => t.id === selectedTimeline.id);
+    if (updated) setSelectedTimeline(updated);
+    
+    resetItemForm();
+    setIsEditItemOpen(false);
+    setEditingItem(null);
+    toast({ title: "Event updated" });
+  };
+
+  const handleDeleteItem = (itemId: string) => {
+    if (!selectedTimeline) return;
+    
+    const updatedTimelines = state.timelines.map(t =>
+      t.id === selectedTimeline.id
+        ? { ...t, items: t.items.filter(i => i.id !== itemId), updatedAt: new Date().toISOString() }
+        : t
+    );
+    saveState({ ...state, timelines: updatedTimelines });
+    
+    const updated = updatedTimelines.find(t => t.id === selectedTimeline.id);
+    if (updated) setSelectedTimeline(updated);
+    
+    toast({ title: "Event deleted" });
+  };
+
+  const resetItemForm = () => {
+    setItemForm({
       title: "",
-      category: "jobs",
       startDate: "",
       endDate: "",
       description: "",
       location: "",
       notes: "",
     });
-    setIsCreateEntryOpen(true);
   };
 
-  const openEditEntry = (entry: TimelineEntry) => {
-    setEditingEntry(entry);
-    setEntryForm({
-      title: entry.metadata.timelineUser || entry.content,
-      category: (entry.metadata.timelineCategory as Category) || "jobs",
-      startDate: entry.metadata.timelineStartDate || "",
-      endDate: entry.metadata.timelineEndDate || "",
-      description: entry.metadata.description || "",
-      location: entry.metadata.location || "",
-      notes: entry.metadata.notes || "",
+  const openEditItem = (item: TimelineItem) => {
+    setEditingItem(item);
+    setItemForm({
+      title: item.title,
+      startDate: item.startDate,
+      endDate: item.endDate || "",
+      description: item.metadata.description || "",
+      location: item.metadata.location || "",
+      notes: item.metadata.notes || "",
     });
-    setIsEditEntryOpen(true);
+    setIsEditItemOpen(true);
   };
 
-  const saveEntry = (isEdit: boolean) => {
-    if (!selectedBlock) return;
-    if (!entryForm.title.trim() || !entryForm.startDate) {
-      toast({ title: "Please fill in required fields", variant: "destructive" });
-      return;
-    }
+  const openEditTimeline = (timeline: Timeline) => {
+    setEditingTimeline({ ...timeline });
+    setIsEditTimelineOpen(true);
+  };
 
-    let updatedItems: Item[];
+  // Get visible timelines for visualization
+  const visibleTimelines = useMemo(() => 
+    state.timelines.filter(t => t.isVisible).sort((a, b) => {
+      // Base lifeline always first
+      if (a.isBaseLifeline) return -1;
+      if (b.isBaseLifeline) return 1;
+      return a.order - b.order;
+    }),
+    [state.timelines]
+  );
+
+  // Generate tick marks for timeline axis
+  const tickMarks = useMemo(() => 
+    generateTickMarks(birthDate, presentDate, 5),
+    [birthDate, presentDate]
+  );
+
+  const handleZoomIn = () => setZoom(z => Math.min(z + 0.5, 5));
+  const handleZoomOut = () => setZoom(z => Math.max(z - 0.5, 0.5));
+
+  // Render timeline visualization
+  const renderTimelineVisualization = () => {
+    const canvasWidth = 100 * zoom; // percentage-based width
     
-    if (isEdit && editingEntry) {
-      updatedItems = selectedBlock.items.map((item) =>
-        item.id === editingEntry.id
-          ? {
-              ...item,
-              content: entryForm.title,
-              metadata: {
-                ...item.metadata,
-                timelineUser: entryForm.title,
-                timelineCategory: entryForm.category,
-                timelineStartDate: entryForm.startDate,
-                timelineEndDate: entryForm.endDate || undefined,
-                description: entryForm.description || undefined,
-                location: entryForm.location || undefined,
-                notes: entryForm.notes || undefined,
-              },
-            }
-          : item
-      );
-    } else {
-      const newEntry: Item = {
-        id: generateId(),
-        content: entryForm.title,
-        level: 0,
-        sublists: [],
-        metadata: {
-          timelineUser: entryForm.title,
-          timelineCategory: entryForm.category,
-          timelineStartDate: entryForm.startDate,
-          timelineEndDate: entryForm.endDate || undefined,
-          description: entryForm.description || undefined,
-          location: entryForm.location || undefined,
-          notes: entryForm.notes || undefined,
-        },
-      };
-      updatedItems = [...selectedBlock.items, newEntry];
-    }
+    return (
+      <div className="space-y-4">
+        {/* Zoom controls */}
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={handleZoomOut} disabled={zoom <= 0.5} data-testid="button-zoom-out">
+            -
+          </Button>
+          <span className="text-sm min-w-[4ch] text-center">{Math.round(zoom * 100)}%</span>
+          <Button variant="outline" size="sm" onClick={handleZoomIn} disabled={zoom >= 5} data-testid="button-zoom-in">
+            +
+          </Button>
+        </div>
 
-    const updatedBlock = {
-      ...selectedBlock,
-      items: updatedItems,
-      updatedAt: new Date().toISOString(),
-    };
+        {/* Timeline canvas */}
+        <div className="overflow-x-auto border rounded-lg bg-muted/20 p-4">
+          <div style={{ width: `${canvasWidth}%`, minWidth: '100%' }}>
+            {/* Year axis */}
+            <div className="relative h-8 border-b mb-4">
+              <div className="absolute left-0 text-xs text-muted-foreground">Birth</div>
+              <div className="absolute right-0 text-xs text-muted-foreground">Present</div>
+              {tickMarks.map(tick => (
+                <div
+                  key={tick.year}
+                  className="absolute top-0 h-full flex flex-col items-center"
+                  style={{ left: `${tick.position * 100}%` }}
+                >
+                  <div className="w-px h-3 bg-border" />
+                  <span className="text-xs text-muted-foreground mt-1">{tick.year}</span>
+                </div>
+              ))}
+            </div>
 
-    const updatedBlocks = blocks.map((b) => (b.id === selectedBlock.id ? updatedBlock : b));
-    saveBlocks(updatedBlocks);
-    setSelectedBlock(updatedBlock);
-    setIsCreateEntryOpen(false);
-    setIsEditEntryOpen(false);
-    setEditingEntry(null);
-    toast({ title: isEdit ? "Entry updated" : "Entry added" });
+            {/* Timeline rows */}
+            {visibleTimelines.map((timeline, index) => (
+              <div key={timeline.id} className="mb-6">
+                {/* Timeline label */}
+                <div className="flex items-center gap-2 mb-2">
+                  <div
+                    className="w-3 h-3 rounded-full"
+                    style={{ backgroundColor: timeline.color }}
+                  />
+                  <span className="text-sm font-medium">{timeline.name}</span>
+                  {timeline.isBaseLifeline && (
+                    <Badge variant="secondary" className="text-xs">Base</Badge>
+                  )}
+                  <Badge variant="outline" className="text-xs capitalize">{timeline.type}</Badge>
+                </div>
+
+                {/* Timeline track - taller for planner type */}
+                <div className={`relative bg-muted/30 rounded border ${timeline.type === 'planner' ? 'min-h-16' : 'h-12'}`}>
+                  {/* Render items as bars or points */}
+                  {timeline.items.map((item, itemIndex) => {
+                    const startDate = parseDate(item.startDate);
+                    if (!startDate) return null;
+                    
+                    const endDate = item.endDate ? parseDate(item.endDate) : null;
+                    
+                    // Calculate position as percentage (0-100)
+                    const totalMs = presentDate.getTime() - birthDate.getTime();
+                    const startMs = startDate.getTime() - birthDate.getTime();
+                    const startPos = Math.max(0, Math.min(100, (startMs / totalMs) * 100));
+                    
+                    if (endDate || timeline.type === 'planner') {
+                      // Render as bar (span) - use current date as end for planner items without end
+                      const actualEndDate = endDate || presentDate;
+                      const endMs = actualEndDate.getTime() - birthDate.getTime();
+                      const endPos = Math.max(0, Math.min(100, (endMs / totalMs) * 100));
+                      const width = Math.max(endPos - startPos, 0.5);
+                      
+                      // Planner-style: stacked rows for overlapping items
+                      const row = timeline.type === 'planner' ? itemIndex % 3 : 0;
+                      const topOffset = timeline.type === 'planner' ? 4 + row * 14 : 8;
+                      const barHeight = timeline.type === 'planner' ? 12 : 32;
+                      
+                      return (
+                        <div
+                          key={item.id}
+                          className="absolute rounded cursor-pointer hover:opacity-80 transition-opacity flex items-center px-1 overflow-hidden shadow-sm"
+                          style={{
+                            left: `${startPos}%`,
+                            width: `${width}%`,
+                            top: `${topOffset}px`,
+                            height: `${barHeight}px`,
+                            backgroundColor: timeline.color,
+                            minWidth: '16px',
+                          }}
+                          onClick={() => {
+                            setSelectedTimeline(timeline);
+                            openEditItem(item);
+                          }}
+                          title={`${item.title}\n${formatDateRange(startDate, endDate || undefined)}${item.metadata.progress !== undefined ? `\nProgress: ${item.metadata.progress}%` : ''}`}
+                          data-testid={`timeline-item-${item.id}`}
+                        >
+                          <span className="text-xs text-white truncate font-medium">
+                            {item.title}
+                          </span>
+                          {/* Progress indicator for planner items */}
+                          {timeline.type === 'planner' && item.metadata.progress !== undefined && (
+                            <div
+                              className="absolute bottom-0 left-0 h-1 bg-white/50 rounded-b"
+                              style={{ width: `${item.metadata.progress}%` }}
+                            />
+                          )}
+                        </div>
+                      );
+                    } else {
+                      // Render as point (only for general timelines without end date)
+                      return (
+                        <div
+                          key={item.id}
+                          className="absolute top-1/2 -translate-y-1/2 w-4 h-4 rounded-full cursor-pointer hover:scale-125 transition-transform border-2 border-white shadow-sm"
+                          style={{
+                            left: `${startPos}%`,
+                            backgroundColor: timeline.color,
+                          }}
+                          onClick={() => {
+                            setSelectedTimeline(timeline);
+                            openEditItem(item);
+                          }}
+                          title={`${item.title}\n${startDate.toLocaleDateString()}`}
+                          data-testid={`timeline-item-${item.id}`}
+                        />
+                      );
+                    }
+                  })}
+                </div>
+              </div>
+            ))}
+
+            {visibleTimelines.length === 0 && (
+              <div className="text-center py-8 text-muted-foreground">
+                No visible timelines. Toggle some timelines to see them here.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
   };
 
-  const deleteEntry = (entryId: string) => {
-    if (!selectedBlock) return;
+  // Render timeline list view
+  const renderTimelineList = () => (
+    <div className="space-y-4">
+      {state.timelines.map((timeline) => (
+        <Card
+          key={timeline.id}
+          className="hover-elevate cursor-pointer"
+          onClick={() => setSelectedTimeline(timeline)}
+          data-testid={`timeline-card-${timeline.id}`}
+        >
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <div
+                  className="w-4 h-4 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: timeline.color }}
+                />
+                <CardTitle className="text-lg truncate">{timeline.name}</CardTitle>
+                {timeline.isBaseLifeline && (
+                  <Badge variant="secondary" className="flex-shrink-0">Base</Badge>
+                )}
+                <Badge variant="outline" className="flex-shrink-0 capitalize">{timeline.type}</Badge>
+              </div>
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleVisibility(timeline.id);
+                  }}
+                  data-testid={`button-toggle-visibility-${timeline.id}`}
+                >
+                  {timeline.isVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEditTimeline(timeline);
+                  }}
+                  data-testid={`button-edit-timeline-${timeline.id}`}
+                >
+                  <Edit2 className="h-4 w-4" />
+                </Button>
+                {!timeline.isBaseLifeline && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteTimeline(timeline.id);
+                    }}
+                    data-testid={`button-delete-timeline-${timeline.id}`}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              {timeline.items.length} {timeline.items.length === 1 ? "event" : "events"}
+              {!timeline.isVisible && " • Hidden"}
+            </p>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+
+  // Render selected timeline detail view
+  const renderSelectedTimeline = () => {
+    if (!selectedTimeline) return null;
     
-    const updatedItems = selectedBlock.items.filter((item) => item.id !== entryId);
-    const updatedBlock = {
-      ...selectedBlock,
-      items: updatedItems,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const updatedBlocks = blocks.map((b) => (b.id === selectedBlock.id ? updatedBlock : b));
-    saveBlocks(updatedBlocks);
-    setSelectedBlock(updatedBlock);
-    toast({ title: "Entry deleted" });
+    return (
+      <div className="space-y-4">
+        {/* Events list */}
+        {selectedTimeline.items.length === 0 ? (
+          <Card className="p-8 text-center">
+            <CalendarIcon className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+            <h3 className="text-lg font-medium mb-2">No events yet</h3>
+            <p className="text-muted-foreground mb-4">Add events to this timeline</p>
+            <Button onClick={() => setIsCreateItemOpen(true)} data-testid="button-add-first-event">
+              <Plus className="h-4 w-4 mr-2" />
+              Add Event
+            </Button>
+          </Card>
+        ) : (
+          <div className="space-y-2">
+            {selectedTimeline.items
+              .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
+              .map((item) => {
+                const startDate = parseDate(item.startDate);
+                const endDate = item.endDate ? parseDate(item.endDate) : null;
+                
+                return (
+                  <Card key={item.id} className="hover-elevate" data-testid={`event-card-${item.id}`}>
+                    <CardContent className="py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            {endDate ? (
+                              <div
+                                className="w-8 h-2 rounded"
+                                style={{ backgroundColor: selectedTimeline.color }}
+                              />
+                            ) : (
+                              <div
+                                className="w-3 h-3 rounded-full"
+                                style={{ backgroundColor: selectedTimeline.color }}
+                              />
+                            )}
+                            <span className="font-medium truncate">{item.title}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {startDate && formatDateRange(startDate, endDate || undefined)}
+                          </p>
+                          {item.metadata.description && (
+                            <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                              {item.metadata.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openEditItem(item)}
+                            data-testid={`button-edit-event-${item.id}`}
+                          >
+                            <Edit2 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDeleteItem(item.id)}
+                            data-testid={`button-delete-event-${item.id}`}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+          </div>
+        )}
+      </div>
+    );
   };
-
-  const timelineEvents = useMemo((): TimelineEvent[] => {
-    if (!selectedBlock) return [];
-    
-    return selectedBlock.items
-      .map((item): TimelineEvent | null => {
-        const startDate = parseDate(item.metadata.timelineStartDate);
-        if (!startDate) return null;
-        
-        const cat = item.metadata.timelineCategory?.toLowerCase() || "lifeline";
-        const category: Category = VALID_CATEGORIES.includes(cat as Category) 
-          ? cat as Category 
-          : "lifeline";
-        
-        return {
-          id: item.id,
-          category,
-          title: item.metadata.timelineUser || item.content,
-          startDate,
-          endDate: parseDate(item.metadata.timelineEndDate) || undefined,
-          description: item.metadata.description,
-          location: item.metadata.location,
-          notes: item.metadata.notes,
-        };
-      })
-      .filter((event): event is TimelineEvent => event !== null);
-  }, [selectedBlock]);
-
-  const handleEventClick = (event: TimelineEvent, rect: DOMRect) => {
-    setSelectedEvent(event);
-    setPopoverPosition({ x: rect.left, y: rect.bottom });
-  };
-
-  const toggleCategory = (category: Category) => {
-    const newVisible = new Set(visibleCategories);
-    if (newVisible.has(category)) {
-      newVisible.delete(category);
-    } else {
-      newVisible.add(category);
-    }
-    setVisibleCategories(newVisible);
-  };
-
-  const handleZoomIn = () => setZoom((z) => Math.min(z + 0.5, 5));
-  const handleZoomOut = () => setZoom((z) => Math.max(z - 0.5, 1));
-  const handleZoomReset = () => setZoom(1);
-
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "-";
-    try {
-      return new Date(dateStr).toLocaleDateString();
-    } catch {
-      return dateStr;
-    }
-  };
-
-  const allCategories: Category[] = ["lifeline", "jobs", "relationships", "homes"];
 
   return (
     <div className="min-h-screen bg-background pb-20">
+      {/* Header */}
       <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="flex h-14 items-center justify-between gap-2 px-4">
           <div className="flex items-center gap-2">
-            {selectedBlock ? (
-              <Button variant="ghost" size="icon" onClick={() => setSelectedBlock(null)} data-testid="button-back">
+            {selectedTimeline ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setSelectedTimeline(null)}
+                data-testid="button-back"
+              >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
             ) : (
               <Link href="/">
-                <Button variant="ghost" size="icon" data-testid="button-home">
-                  <Home className="h-4 w-4" />
+                <Button variant="ghost" size="icon" data-testid="button-lists">
+                  <List className="h-4 w-4" />
                 </Button>
               </Link>
             )}
             <Clock className="h-5 w-5 text-primary" />
             <h1 className="font-semibold truncate">
-              {selectedBlock ? selectedBlock.title : "Timelines"}
+              {selectedTimeline ? selectedTimeline.name : "Timelines"}
             </h1>
+            {selectedTimeline && (
+              <Badge variant="outline" className="capitalize">{selectedTimeline.type}</Badge>
+            )}
           </div>
           <div className="flex items-center gap-2">
-            {selectedBlock && (
+            {!selectedTimeline && (
               <>
                 <div className="hidden sm:flex border rounded-md">
                   <Button
@@ -357,209 +683,48 @@ export default function TimelinesPage() {
                     <LayoutGrid className="h-4 w-4" />
                   </Button>
                   <Button
-                    variant={viewMode === "table" ? "secondary" : "ghost"}
+                    variant={viewMode === "list" ? "secondary" : "ghost"}
                     size="sm"
-                    onClick={() => setViewMode("table")}
+                    onClick={() => setViewMode("list")}
                     className="rounded-l-none"
-                    data-testid="button-view-table"
+                    data-testid="button-view-list"
                   >
                     <List className="h-4 w-4" />
                   </Button>
                 </div>
-                <Button variant="outline" size="icon" onClick={() => setIsConfigOpen(true)} data-testid="button-config">
-                  <Settings2 className="h-4 w-4" />
-                </Button>
-                <Button onClick={openCreateEntry} data-testid="button-add-entry">
+                <Button onClick={() => setIsCreateTimelineOpen(true)} data-testid="button-create-timeline">
                   <Plus className="h-4 w-4 sm:mr-1" />
-                  <span className="hidden sm:inline">Add Event</span>
+                  <span className="hidden sm:inline">New Timeline</span>
                 </Button>
               </>
             )}
-            {!selectedBlock && (
-              <Button onClick={() => setIsCreateBlockOpen(true)} data-testid="button-create-timeline">
-                <Plus className="h-4 w-4 mr-1" />
-                New Timeline
+            {selectedTimeline && (
+              <Button onClick={() => setIsCreateItemOpen(true)} data-testid="button-add-event">
+                <Plus className="h-4 w-4 sm:mr-1" />
+                <span className="hidden sm:inline">Add Event</span>
               </Button>
             )}
           </div>
         </div>
       </header>
 
+      {/* Main content */}
       <div className="p-4">
-        {selectedBlock ? (
-          viewMode === "visual" ? (
-            <div className="space-y-4">
-              <div className="sticky top-14 z-30 bg-background/95 backdrop-blur py-3 -mx-4 px-4 border-b">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <CategoryToggles
-                    categories={allCategories}
-                    visibleCategories={visibleCategories}
-                    onToggle={toggleCategory}
-                  />
-                  <ZoomControls
-                    zoom={zoom}
-                    onZoomIn={handleZoomIn}
-                    onZoomOut={handleZoomOut}
-                    onReset={handleZoomReset}
-                  />
-                </div>
-              </div>
-              
-              <Card>
-                <CardContent className="pt-6 pb-10 overflow-hidden">
-                  <TimelineCanvas
-                    events={timelineEvents}
-                    visibleCategories={visibleCategories}
-                    birthDate={birthDate}
-                    presentDate={new Date()}
-                    tickIntervalYears={tickInterval}
-                    zoom={zoom}
-                    onEventClick={handleEventClick}
-                    selectedEventId={selectedEvent?.id}
-                  />
-                </CardContent>
-              </Card>
-
-              {timelineEvents.length === 0 && (
-                <div className="text-center py-12 text-muted-foreground">
-                  <Clock className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p>No events yet. Click "Add Event" to create your first life event.</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <Card>
-              <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="text-left p-3 font-medium">Title</th>
-                        <th className="text-left p-3 font-medium">Category</th>
-                        <th className="text-left p-3 font-medium">Start</th>
-                        <th className="text-left p-3 font-medium">End</th>
-                        <th className="w-20 p-3"></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedBlock.items.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="text-center text-muted-foreground py-8">
-                            No entries yet. Click "Add Event" to create one.
-                          </td>
-                        </tr>
-                      ) : (
-                        selectedBlock.items.map((item) => (
-                          <tr key={item.id} className="border-b" data-testid={`timeline-row-${item.id}`}>
-                            <td className="p-3 font-medium">
-                              {item.metadata.timelineUser || item.content}
-                            </td>
-                            <td className="p-3">
-                              <span 
-                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium"
-                                style={{
-                                  backgroundColor: `${categoryColors[(item.metadata.timelineCategory?.toLowerCase() as Category) || "lifeline"]}20`,
-                                  color: categoryColors[(item.metadata.timelineCategory?.toLowerCase() as Category) || "lifeline"]
-                                }}
-                              >
-                                <span 
-                                  className="w-2 h-2 rounded-full"
-                                  style={{ backgroundColor: categoryColors[(item.metadata.timelineCategory?.toLowerCase() as Category) || "lifeline"] }}
-                                />
-                                {item.metadata.timelineCategory || "LifeLine"}
-                              </span>
-                            </td>
-                            <td className="p-3 text-sm">{formatDate(item.metadata.timelineStartDate)}</td>
-                            <td className="p-3 text-sm">{formatDate(item.metadata.timelineEndDate)}</td>
-                            <td className="p-3">
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => openEditEntry(item as TimelineEntry)}
-                                  data-testid={`button-edit-entry-${item.id}`}
-                                >
-                                  <Edit2 className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => deleteEntry(item.id)}
-                                  data-testid={`button-delete-entry-${item.id}`}
-                                >
-                                  <Trash2 className="h-4 w-4 text-destructive" />
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          )
+        {selectedTimeline ? (
+          renderSelectedTimeline()
+        ) : viewMode === "visual" ? (
+          renderTimelineVisualization()
         ) : (
-          <div className="space-y-4">
-            {blocks.length === 0 ? (
-              <Card>
-                <CardContent className="py-12 text-center">
-                  <Clock className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-                  <h2 className="text-lg font-medium mb-2">No Timelines Yet</h2>
-                  <p className="text-muted-foreground mb-4">
-                    Create a timeline to visualize life events like jobs, homes, and relationships.
-                  </p>
-                  <Button onClick={() => setIsCreateBlockOpen(true)} data-testid="button-create-first-timeline">
-                    <Plus className="h-4 w-4 mr-1" />
-                    Create Timeline
-                  </Button>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {blocks.map((block) => (
-                  <Card
-                    key={block.id}
-                    className="hover-elevate cursor-pointer"
-                    style={{ borderLeftColor: block.borderColor, borderLeftWidth: 4 }}
-                    onClick={() => setSelectedBlock(block)}
-                    data-testid={`timeline-card-${block.id}`}
-                  >
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-lg flex items-center justify-between gap-2">
-                        <span className="truncate">{block.title}</span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteTimeline(block.id);
-                          }}
-                          data-testid={`button-delete-timeline-${block.id}`}
-                        >
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="text-sm text-muted-foreground">
-                        {block.items.length} {block.items.length === 1 ? "event" : "events"}
-                      </p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            )}
-          </div>
+          renderTimelineList()
         )}
       </div>
 
+      {/* Bottom navigation */}
       <nav className="fixed bottom-0 left-0 right-0 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="flex justify-around py-2">
           <Link href="/">
             <Button variant="ghost" className="flex-col h-auto py-2" data-testid="nav-lists">
-              <Home className="h-5 w-5" />
+              <List className="h-5 w-5" />
               <span className="text-xs mt-1">Lists</span>
             </Button>
           </Link>
@@ -571,193 +736,277 @@ export default function TimelinesPage() {
           </Link>
           <Link href="/calendar">
             <Button variant="ghost" className="flex-col h-auto py-2" data-testid="nav-calendar">
-              <Calendar className="h-5 w-5" />
+              <CalendarIcon className="h-5 w-5" />
               <span className="text-xs mt-1">Calendar</span>
             </Button>
           </Link>
         </div>
       </nav>
 
-      {selectedEvent && (
-        <EventPopover
-          event={selectedEvent}
-          position={popoverPosition}
-          onClose={() => setSelectedEvent(null)}
-        />
-      )}
-
-      <Dialog open={isCreateBlockOpen} onOpenChange={setIsCreateBlockOpen}>
+      {/* Create Timeline Dialog */}
+      <Dialog open={isCreateTimelineOpen} onOpenChange={setIsCreateTimelineOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Create Timeline</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="timeline-title">Title</Label>
+              <Label htmlFor="timeline-name">Name</Label>
               <Input
-                id="timeline-title"
-                value={newBlockTitle}
-                onChange={(e) => setNewBlockTitle(e.target.value)}
-                placeholder="My Life Timeline"
-                onKeyDown={(e) => e.key === "Enter" && createTimeline()}
-                data-testid="input-timeline-title"
+                id="timeline-name"
+                value={newTimelineForm.name}
+                onChange={(e) => setNewTimelineForm({ ...newTimelineForm, name: e.target.value })}
+                placeholder="My Timeline"
+                data-testid="input-timeline-name"
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="timeline-type">Type</Label>
+              <Select
+                value={newTimelineForm.type}
+                onValueChange={(v) => setNewTimelineForm({ ...newTimelineForm, type: v as TimelineType })}
+              >
+                <SelectTrigger data-testid="select-timeline-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="general">General</SelectItem>
+                  <SelectItem value="planner">Planner</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {newTimelineForm.type === "general"
+                  ? "Free-form date-based events"
+                  : "Task-oriented items with start/end dates (Gantt-style)"}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label>Color</Label>
+              <div className="flex flex-wrap gap-2">
+                {defaultBlockColors.map((color) => (
+                  <button
+                    key={color}
+                    className={`w-8 h-8 rounded-full border-2 ${
+                      newTimelineForm.color === color ? "border-foreground" : "border-transparent"
+                    }`}
+                    style={{ backgroundColor: color }}
+                    onClick={() => setNewTimelineForm({ ...newTimelineForm, color })}
+                    data-testid={`color-${color}`}
+                  />
+                ))}
+              </div>
             </div>
           </div>
           <DialogFooter>
-            <Button onClick={createTimeline} disabled={!newBlockTitle.trim()} data-testid="button-confirm-create">
+            <Button variant="outline" onClick={() => setIsCreateTimelineOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCreateTimeline}
+              disabled={!newTimelineForm.name.trim()}
+              data-testid="button-confirm-create-timeline"
+            >
               Create
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isCreateEntryOpen || isEditEntryOpen} onOpenChange={(open) => {
-        if (!open) {
-          setIsCreateEntryOpen(false);
-          setIsEditEntryOpen(false);
-          setEditingEntry(null);
-        }
-      }}>
-        <DialogContent className="max-w-md">
+      {/* Edit Timeline Dialog */}
+      <Dialog open={isEditTimelineOpen} onOpenChange={setIsEditTimelineOpen}>
+        <DialogContent>
           <DialogHeader>
-            <DialogTitle>{isEditEntryOpen ? "Edit Event" : "Add Event"}</DialogTitle>
+            <DialogTitle>Edit Timeline</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="entry-title">Title</Label>
-              <Input
-                id="entry-title"
-                value={entryForm.title}
-                onChange={(e) => setEntryForm({ ...entryForm, title: e.target.value })}
-                placeholder="Event title"
-                data-testid="input-entry-title"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="entry-category">Category</Label>
-              <Select
-                value={entryForm.category}
-                onValueChange={(value) => setEntryForm({ ...entryForm, category: value as Category })}
-              >
-                <SelectTrigger data-testid="select-entry-category">
-                  <SelectValue placeholder="Select category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {allCategories.map((cat) => (
-                    <SelectItem key={cat} value={cat}>
-                      <div className="flex items-center gap-2">
-                        <span 
-                          className="w-2 h-2 rounded-full"
-                          style={{ backgroundColor: categoryColors[cat] }}
-                        />
-                        {cat.charAt(0).toUpperCase() + cat.slice(1)}
-                      </div>
-                    </SelectItem>
+          {editingTimeline && (
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-timeline-name">Name</Label>
+                <Input
+                  id="edit-timeline-name"
+                  value={editingTimeline.name}
+                  onChange={(e) => setEditingTimeline({ ...editingTimeline, name: e.target.value })}
+                  disabled={editingTimeline.isBaseLifeline}
+                  data-testid="input-edit-timeline-name"
+                />
+                {editingTimeline.isBaseLifeline && (
+                  <p className="text-xs text-muted-foreground">Base Lifeline name cannot be changed</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label>Color</Label>
+                <div className="flex flex-wrap gap-2">
+                  {defaultBlockColors.map((color) => (
+                    <button
+                      key={color}
+                      className={`w-8 h-8 rounded-full border-2 ${
+                        editingTimeline.color === color ? "border-foreground" : "border-transparent"
+                      }`}
+                      style={{ backgroundColor: color }}
+                      onClick={() => setEditingTimeline({ ...editingTimeline, color })}
+                      data-testid={`edit-color-${color}`}
+                    />
                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="entry-start">Start Date</Label>
-                <Input
-                  id="entry-start"
-                  type="date"
-                  value={entryForm.startDate}
-                  onChange={(e) => setEntryForm({ ...entryForm, startDate: e.target.value })}
-                  data-testid="input-entry-start"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="entry-end">End Date</Label>
-                <Input
-                  id="entry-end"
-                  type="date"
-                  value={entryForm.endDate}
-                  onChange={(e) => setEntryForm({ ...entryForm, endDate: e.target.value })}
-                  data-testid="input-entry-end"
-                />
+                </div>
               </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="entry-description">Description</Label>
-              <Input
-                id="entry-description"
-                value={entryForm.description}
-                onChange={(e) => setEntryForm({ ...entryForm, description: e.target.value })}
-                placeholder="Brief description"
-                data-testid="input-entry-description"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="entry-location">Location</Label>
-              <Input
-                id="entry-location"
-                value={entryForm.location}
-                onChange={(e) => setEntryForm({ ...entryForm, location: e.target.value })}
-                placeholder="City, State"
-                data-testid="input-entry-location"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="entry-notes">Notes</Label>
-              <Textarea
-                id="entry-notes"
-                value={entryForm.notes}
-                onChange={(e) => setEntryForm({ ...entryForm, notes: e.target.value })}
-                placeholder="Additional notes..."
-                className="resize-none"
-                rows={2}
-                data-testid="input-entry-notes"
-              />
-            </div>
-          </div>
+          )}
           <DialogFooter>
-            <Button onClick={() => saveEntry(isEditEntryOpen)} data-testid="button-save-entry">
-              {isEditEntryOpen ? "Save Changes" : "Add Event"}
+            <Button variant="outline" onClick={() => setIsEditTimelineOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleUpdateTimeline} data-testid="button-confirm-edit-timeline">
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isConfigOpen} onOpenChange={setIsConfigOpen}>
+      {/* Create Item Dialog */}
+      <Dialog open={isCreateItemOpen} onOpenChange={setIsCreateItemOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Timeline Settings</DialogTitle>
+            <DialogTitle>Add Event</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="birth-date">Birth Date (Timeline Start)</Label>
+              <Label htmlFor="item-title">Title</Label>
               <Input
-                id="birth-date"
-                type="date"
-                value={birthDate.toISOString().split('T')[0]}
-                onChange={(e) => setBirthDate(new Date(e.target.value))}
-                data-testid="input-birth-date"
+                id="item-title"
+                value={itemForm.title}
+                onChange={(e) => setItemForm({ ...itemForm, title: e.target.value })}
+                placeholder="Event title"
+                data-testid="input-item-title"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="item-start-date">Start Date</Label>
+                <Input
+                  id="item-start-date"
+                  type="date"
+                  value={itemForm.startDate}
+                  onChange={(e) => setItemForm({ ...itemForm, startDate: e.target.value })}
+                  data-testid="input-item-start-date"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="item-end-date">End Date (optional)</Label>
+                <Input
+                  id="item-end-date"
+                  type="date"
+                  value={itemForm.endDate}
+                  onChange={(e) => setItemForm({ ...itemForm, endDate: e.target.value })}
+                  data-testid="input-item-end-date"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="item-description">Description</Label>
+              <Textarea
+                id="item-description"
+                value={itemForm.description}
+                onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
+                placeholder="Event description"
+                data-testid="input-item-description"
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="tick-interval">Tick Interval (Years)</Label>
-              <Select
-                value={String(tickInterval)}
-                onValueChange={(value) => setTickInterval(Number(value))}
-              >
-                <SelectTrigger data-testid="select-tick-interval">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="1">Every year</SelectItem>
-                  <SelectItem value="2">Every 2 years</SelectItem>
-                  <SelectItem value="5">Every 5 years</SelectItem>
-                  <SelectItem value="10">Every 10 years</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label htmlFor="item-location">Location</Label>
+              <Input
+                id="item-location"
+                value={itemForm.location}
+                onChange={(e) => setItemForm({ ...itemForm, location: e.target.value })}
+                placeholder="Location"
+                data-testid="input-item-location"
+              />
             </div>
           </div>
           <DialogFooter>
-            <Button onClick={() => setIsConfigOpen(false)} data-testid="button-close-config">
-              Done
+            <Button variant="outline" onClick={() => { resetItemForm(); setIsCreateItemOpen(false); }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleCreateItem}
+              disabled={!itemForm.title.trim() || !itemForm.startDate}
+              data-testid="button-confirm-create-item"
+            >
+              Add Event
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Item Dialog */}
+      <Dialog open={isEditItemOpen} onOpenChange={setIsEditItemOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Event</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-item-title">Title</Label>
+              <Input
+                id="edit-item-title"
+                value={itemForm.title}
+                onChange={(e) => setItemForm({ ...itemForm, title: e.target.value })}
+                placeholder="Event title"
+                data-testid="input-edit-item-title"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-item-start-date">Start Date</Label>
+                <Input
+                  id="edit-item-start-date"
+                  type="date"
+                  value={itemForm.startDate}
+                  onChange={(e) => setItemForm({ ...itemForm, startDate: e.target.value })}
+                  data-testid="input-edit-item-start-date"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-item-end-date">End Date (optional)</Label>
+                <Input
+                  id="edit-item-end-date"
+                  type="date"
+                  value={itemForm.endDate}
+                  onChange={(e) => setItemForm({ ...itemForm, endDate: e.target.value })}
+                  data-testid="input-edit-item-end-date"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-item-description">Description</Label>
+              <Textarea
+                id="edit-item-description"
+                value={itemForm.description}
+                onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
+                placeholder="Event description"
+                data-testid="input-edit-item-description"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-item-location">Location</Label>
+              <Input
+                id="edit-item-location"
+                value={itemForm.location}
+                onChange={(e) => setItemForm({ ...itemForm, location: e.target.value })}
+                placeholder="Location"
+                data-testid="input-edit-item-location"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { resetItemForm(); setIsEditItemOpen(false); setEditingItem(null); }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleUpdateItem}
+              disabled={!itemForm.title.trim() || !itemForm.startDate}
+              data-testid="button-confirm-edit-item"
+            >
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>

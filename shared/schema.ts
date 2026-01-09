@@ -68,6 +68,92 @@ export interface Item {
 // Default timeline categories (lowercase to match Category union in dateScale.ts)
 export const defaultTimelineCategories = ['jobs', 'homes', 'relationships', 'lifeline'];
 
+// Timeline types for the modular timeline system
+export type TimelineType = 'general' | 'planner';
+
+// Timeline item schema (date-based events within a timeline)
+export const timelineItemSchema = z.object({
+  id: z.string(),
+  timelineId: z.string(),
+  title: z.string(),
+  startDate: z.string(), // ISO date string
+  endDate: z.string().optional(), // Optional end date
+  metadata: z.object({
+    description: z.string().optional(),
+    location: z.string().optional(),
+    notes: z.string().optional(),
+    progress: z.number().min(0).max(100).optional(), // For planner tasks
+  }),
+});
+
+export type TimelineItem = z.infer<typeof timelineItemSchema>;
+
+// Timeline schema (modular timeline that can be layered)
+export const timelineSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.enum(['general', 'planner']),
+  color: z.string(),
+  isVisible: z.boolean(),
+  isBaseLifeline: z.boolean(), // True for the permanent base lifeline
+  order: z.number(), // Vertical ordering
+  items: z.array(timelineItemSchema),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export type Timeline = z.infer<typeof timelineSchema>;
+
+// Timelines state schema (stored in localStorage)
+export const timelinesStateSchema = z.object({
+  timelines: z.array(timelineSchema),
+  birthDate: z.string().optional(), // User's birth date for timeline baseline
+});
+
+export type TimelinesState = z.infer<typeof timelinesStateSchema>;
+
+// Helper to create a new timeline
+export function createTimeline(
+  name: string,
+  type: TimelineType = 'general',
+  isBaseLifeline: boolean = false,
+  color?: string
+): Timeline {
+  const colorIndex = Math.floor(Math.random() * defaultBlockColors.length);
+  return {
+    id: generateId(),
+    name,
+    type,
+    color: color || defaultBlockColors[colorIndex],
+    isVisible: true,
+    isBaseLifeline,
+    order: 0,
+    items: [],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+// Helper to create a new timeline item
+export function createTimelineItem(
+  timelineId: string,
+  title: string,
+  startDate: string,
+  endDate?: string
+): TimelineItem {
+  return {
+    id: generateId(),
+    timelineId,
+    title,
+    startDate,
+    endDate,
+    metadata: {},
+  };
+}
+
+// Default base lifeline color
+export const BASE_LIFELINE_COLOR = 'hsl(var(--foreground))';
+
 // Table configuration for special block types
 export const tableConfigSchema = z.object({
   nextInventoryNumber: z.number().optional(), // For inventory blocks
