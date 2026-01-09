@@ -31,6 +31,11 @@ export const itemMetadataSchema = z.object({
   url: z.string().optional(),
   aiSummary: z.string().optional(),
   aiSummaryStatus: z.enum(['pending', 'ready', 'error']).optional(),
+  // Timeline-specific fields
+  timelineUser: z.string().optional(),
+  timelineCategory: z.string().optional(),
+  timelineStartDate: z.string().optional(),
+  timelineEndDate: z.string().optional(),
 });
 
 export type ItemMetadata = z.infer<typeof itemMetadataSchema>;
@@ -56,10 +61,14 @@ export interface Item {
   formattingOverrides?: Record<string, any>;
 }
 
+// Default timeline categories
+export const defaultTimelineCategories = ['Job', 'Homes', 'Relationships'];
+
 // Table configuration for special block types
 export const tableConfigSchema = z.object({
   nextInventoryNumber: z.number().optional(), // For inventory blocks
   qrPrefix: z.string().optional(), // Prefix for QR codes
+  timelineCategories: z.array(z.string()).optional(), // For timeline blocks - includes custom categories
 }).optional();
 
 export type TableConfig = z.infer<typeof tableConfigSchema>;
@@ -161,11 +170,19 @@ export function generateId(): string {
 export function createBlock(title: string, type: BlockType = 'list', borderColor?: string): Block {
   const colorIndex = Math.floor(Math.random() * defaultBlockColors.length);
   
-  // Set up table config for inventory blocks
-  const tableConfig = type === 'inventory' ? {
-    nextInventoryNumber: 1,
-    qrPrefix: 'INV',
-  } : undefined;
+  // Set up table config based on block type
+  let tableConfig: TableConfig = undefined;
+  
+  if (type === 'inventory') {
+    tableConfig = {
+      nextInventoryNumber: 1,
+      qrPrefix: 'INV',
+    };
+  } else if (type === 'timeline') {
+    tableConfig = {
+      timelineCategories: [...defaultTimelineCategories],
+    };
+  }
   
   return {
     id: generateId(),
