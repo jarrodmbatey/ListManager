@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
 import { Link } from "wouter";
 import {
   Block,
@@ -63,6 +64,7 @@ const VALID_CATEGORIES: Category[] = ["jobs", "homes", "relationships", "lifelin
 
 export default function LifelinePage() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [blocks, setBlocks] = useState<Block[]>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -92,8 +94,19 @@ export default function LifelinePage() {
   const [selectedEvent, setSelectedEvent] = useState<TimelineEvent | null>(null);
   const [popoverPosition, setPopoverPosition] = useState({ x: 0, y: 0 });
   
-  const [birthDate, setBirthDate] = useState(() => new Date(1990, 0, 1));
+  const [birthDate, setBirthDate] = useState(() => {
+    return new Date(1990, 0, 1);
+  });
   const [tickInterval, setTickInterval] = useState(5);
+  
+  useEffect(() => {
+    if (user?.birthday) {
+      const parsed = new Date(user.birthday);
+      if (!isNaN(parsed.getTime())) {
+        setBirthDate(parsed);
+      }
+    }
+  }, [user?.birthday]);
 
   const [entryForm, setEntryForm] = useState({
     title: "",
