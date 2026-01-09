@@ -208,7 +208,7 @@ export default function Home() {
 
   const handleNavigateToItem = (blockId: string, itemId: string) => {
     setOpenBlockId(blockId);
-    setCurrentView('home');
+    setCurrentView('lists');
   };
 
   // Render based on current view
@@ -312,7 +312,7 @@ export default function Home() {
     }
 
     switch (state.currentView) {
-      case 'home':
+      case 'lists':
         return (
           <>
             <Header

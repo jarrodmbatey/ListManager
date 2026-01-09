@@ -62,7 +62,7 @@ interface TimelineEntry extends Item {
 
 const VALID_CATEGORIES: Category[] = ["jobs", "homes", "relationships", "lifeline"];
 
-export default function LifelinePage() {
+export default function TimelinesPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [blocks, setBlocks] = useState<Block[]>(() => {
@@ -340,7 +340,7 @@ export default function LifelinePage() {
             )}
             <Clock className="h-5 w-5 text-primary" />
             <h1 className="font-semibold truncate">
-              {selectedBlock ? selectedBlock.title : "Lifeline"}
+              {selectedBlock ? selectedBlock.title : "Timelines"}
             </h1>
           </div>
           <div className="flex items-center gap-2">
@@ -558,15 +558,15 @@ export default function LifelinePage() {
       <nav className="fixed bottom-0 left-0 right-0 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="flex justify-around py-2">
           <Link href="/">
-            <Button variant="ghost" className="flex-col h-auto py-2" data-testid="nav-home">
+            <Button variant="ghost" className="flex-col h-auto py-2" data-testid="nav-lists">
               <Home className="h-5 w-5" />
-              <span className="text-xs mt-1">Home</span>
+              <span className="text-xs mt-1">Lists</span>
             </Button>
           </Link>
-          <Link href="/lifeline">
-            <Button variant="ghost" className="flex-col h-auto py-2 text-primary" data-testid="nav-lifeline">
+          <Link href="/timelines">
+            <Button variant="ghost" className="flex-col h-auto py-2 text-primary" data-testid="nav-timelines">
               <Clock className="h-5 w-5" />
-              <span className="text-xs mt-1">Lifeline</span>
+              <span className="text-xs mt-1">Timelines</span>
             </Button>
           </Link>
           <Link href="/calendar">

@@ -138,7 +138,7 @@ export const appStateSchema = z.object({
   // New column system
   columns: z.array(columnSchema),
   columnCount: z.number().min(1).max(10),
-  currentView: z.enum(['home', 'dashboard', 'search', 'settings']),
+  currentView: z.enum(['lists', 'dashboard', 'search', 'settings']),
   theme: z.enum(['light', 'dark']),
 });
 

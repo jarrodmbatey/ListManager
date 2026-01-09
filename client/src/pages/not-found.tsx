@@ -21,9 +21,9 @@ export default function NotFound() {
           </div>
 
           <Link href="/">
-            <Button className="w-full mt-4" data-testid="button-go-home">
+            <Button className="w-full mt-4" data-testid="button-go-lists">
               <Home className="w-4 h-4 mr-2" />
-              Go Home
+              Go to Lists
             </Button>
           </Link>
         </CardContent>

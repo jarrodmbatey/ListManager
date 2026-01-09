@@ -16,7 +16,7 @@ interface HeaderProps {
 }
 
 const viewTitles: Record<AppState['currentView'], string> = {
-  home: 'My Lists',
+  lists: 'Lists',
   dashboard: 'Dashboard',
   search: 'Search',
   settings: 'Settings',
@@ -43,7 +43,7 @@ export function Header({
         </div>
         
         <div className="flex items-center gap-2">
-          {currentView === 'home' && !isMultiColumnMode && (
+          {currentView === 'lists' && !isMultiColumnMode && (
             <ColumnLayoutToggle
               layout={columnLayout}
               onLayoutChange={onLayoutChange}

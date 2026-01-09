@@ -12,7 +12,7 @@ const defaultAppState: AppState = {
   selectedColumnBlocks: [null, null, null],
   columns: [],
   columnCount: 1,
-  currentView: 'home',
+  currentView: 'lists',
   theme: 'light',
 };
 

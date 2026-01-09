@@ -29,7 +29,7 @@ export const categoryLabels: Record<Category, string> = {
   jobs: "Jobs",
   relationships: "Relationships",
   homes: "Homes",
-  lifeline: "LifeLine",
+  lifeline: "Timeline",
 };
 
 export function parseDate(dateStr: string | undefined): Date | null {

@@ -395,9 +395,9 @@ export default function CalendarPage() {
               Sign In
             </Button>
             <Link href="/" className="block">
-              <Button variant="ghost" className="w-full" data-testid="button-back-home">
+              <Button variant="ghost" className="w-full" data-testid="button-back-lists">
                 <Home className="h-4 w-4 mr-2" />
-                Back to Home
+                Back to Lists
               </Button>
             </Link>
           </CardContent>
@@ -451,7 +451,7 @@ export default function CalendarPage() {
         <div className="flex h-14 items-center justify-between gap-4 px-4">
           <div className="flex items-center gap-2">
             <Link href="/">
-              <Button variant="ghost" size="icon" data-testid="button-home">
+              <Button variant="ghost" size="icon" data-testid="button-lists">
                 <Home className="h-4 w-4" />
               </Button>
             </Link>
