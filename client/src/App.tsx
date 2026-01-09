@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Home from "@/pages/home";
 import CalendarPage from "@/pages/calendar";
+import LifelinePage from "@/pages/lifeline";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -12,6 +13,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/calendar" component={CalendarPage} />
+      <Route path="/lifeline" component={LifelinePage} />
       <Route component={NotFound} />
     </Switch>
   );
